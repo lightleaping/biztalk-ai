@@ -1,4 +1,4 @@
-// Service Worker for BizEnglish PWA
+// Service Worker for BizTalk AI PWA
 const CACHE_NAME = 'bizenglish-v1';
 const STATIC_CACHE_URLS = [
   '/',
@@ -135,7 +135,7 @@ self.addEventListener('push', (event) => {
   console.log('Push notification received');
   
   const options = {
-    body: event.data ? event.data.text() : 'New notification from BizEnglish',
+    body: event.data ? event.data.text() : 'BizTalk AI의 새 알림입니다.',
     icon: '/assets/icon-192x192.png',
     badge: '/assets/badge-72x72.png',
     vibrate: [100, 50, 100],
@@ -158,7 +158,7 @@ self.addEventListener('push', (event) => {
   };
   
   event.waitUntil(
-    self.registration.showNotification('BizEnglish', options)
+    self.registration.showNotification('BizTalk AI', options)
   );
 });
 
