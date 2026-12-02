@@ -1,0 +1,17 @@
+// variables.gradle
+// 공통 변수 정의
+
+ext {
+    // Android 관련 변수
+    compileSdkVersion = 34
+    minSdkVersion = 24
+    targetSdkVersion = 34
+    
+    // 버전 정보
+    versionCode = 1
+    versionName = "1.0"
+    
+    // 의존성 버전
+    kotlinVersion = "1.9.25"
+    springBootVersion = "3.5.5"
+}

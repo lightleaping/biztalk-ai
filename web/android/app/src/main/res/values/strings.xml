@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">BizEnglish</string>
+    <string name="title_activity_main">BizEnglish</string>
+    <string name="package_name">kr.kflow.bizenglish</string>
+    <string name="custom_url_scheme">kr.kflow.bizenglish</string>
+</resources>

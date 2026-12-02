@@ -1,0 +1,30 @@
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Dependencies and generated web output
+node_modules/
+dist/
+build/
+coverage/
+
+# Generated Android output (the Android source project is retained)
+android/app/build/
+android/.gradle/
+android/local.properties
+android/captures/
+*.keystore
+*.jks
+
+# Browser test state
+.tmp-*/
+playwright-report/
+test-results/
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,13 @@
+-- V15__Create_badges_table.sql
+CREATE TABLE badges (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE,
+    description TEXT NOT NULL,
+    icon VARCHAR(255) NOT NULL,
+    category VARCHAR(50) NOT NULL,
+    criteria TEXT NOT NULL,
+    rarity VARCHAR(50) NOT NULL,
+    points INT NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

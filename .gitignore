@@ -1,0 +1,29 @@
+# Secrets and local configuration
+**/.env
+**/.env.*
+!**/.env.example
+**/.env.properties
+**/local.properties
+*.keystore
+*.jks
+
+# Dependencies and build output
+**/node_modules/
+**/.gradle/
+**/build/
+**/dist/
+**/coverage/
+
+# Test/browser temporary data
+**/.tmp-*/
+**/playwright-report/
+**/test-results/
+
+# IDE and operating-system files
+**/.idea/
+**/.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+

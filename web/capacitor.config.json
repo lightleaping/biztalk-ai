@@ -1,0 +1,20 @@
+{
+  "appId": "kr.kflow.bizenglish",
+  "appName": "BizEnglish",
+  "webDir": "build",
+  "server": {
+    "allowNavigation": [
+      "http://10.83.112.67:8080",
+      "http://10.168.202.67:8080",
+      "http://10.138.65.51:8080",
+      "http://10.0.2.2:8080",
+      "http://localhost:8080"
+    ],
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  }
+}
