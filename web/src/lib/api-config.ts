@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 // API 설정 관리
 export interface ApiConfig {
   baseUrl: string;
@@ -289,6 +291,19 @@ export async function initializeApiConfig(): Promise<void> {
   try {
     const configuredUrl = (import.meta as any).env?.VITE_API_BASE_URL?.trim();
     const browserHost = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
+    const configuredForLoopback = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(configuredUrl || '');
+
+    // Android 에뮬레이터에서 localhost는 가상 기기 자신이다. 개발용 로컬 URL은 호스트 별칭으로 바꾼다.
+    // 운영 HTTPS API가 명시되어 있으면 해당 주소를 그대로 사용한다.
+    if (isNativeAndroid) {
+      currentConfig.baseUrl = configuredUrl && !configuredForLoopback
+        ? configuredUrl
+        : 'http://10.0.2.2:8080';
+      saveServerConfig('local', currentConfig.baseUrl);
+      console.log(`✅ API 설정: ${currentConfig.baseUrl} (Android 네이티브)`);
+      return;
+    }
 
     // 로컬 Web 개발에서는 과거 LAN IP를 탐색하지 않고 명시적인 로컬 API를 사용한다.
     if (configuredUrl || browserHost === 'localhost' || browserHost === '127.0.0.1') {

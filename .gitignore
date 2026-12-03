@@ -29,4 +29,5 @@ Thumbs.db
 
 # Local install artifacts (rebuild from source for releases)
 artifacts/*.apk
+artifacts/*.png
 
