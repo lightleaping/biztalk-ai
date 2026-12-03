@@ -26,6 +26,7 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
   const [offPartial, setOffPartial] = useState<{ remove: () => void } | null>(null);
   const [offFinal, setOffFinal] = useState<{ remove: () => void } | null>(null);
   const listenersBoundRef = useRef(false);
+  const webRecognitionRef = useRef<any>(null);
 
   // value prop이 변경되면 내부 상태도 업데이트
   useEffect(() => {
@@ -52,11 +53,11 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
     
     checkSupportOnly();
     
-    // 컴포넌트 언마운트 시 리스너 정리
+    // 컴포넌트 언마운트 시 네이티브/웹 인식을 모두 정리한다.
     return () => {
-      if (isListening) {
-        stopSTT();
-      }
+      void import('../lib/speech-toggle').then(({ speechController }) => speechController.stop());
+      try { webRecognitionRef.current?.abort(); } catch {}
+      webRecognitionRef.current = null;
     };
   }, []);
 
@@ -107,7 +108,10 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
     try {
       const { speechController } = await import('../lib/speech-toggle');
       const state = await speechController.toggle(
-        (text) => applyText(text),
+        (text) => {
+          applyText(text);
+          setIsListening(false);
+        },
         sttLang
       );
       setIsListening(state === 'listening');
@@ -131,6 +135,7 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRecognition();
+    webRecognitionRef.current = recognition;
     
     recognition.lang = 'en-US';
     recognition.continuous = false;
@@ -172,6 +177,7 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
     recognition.onend = () => {
       console.log('🔚 Web Speech API 종료');
       setIsListening(false);
+      webRecognitionRef.current = null;
     };
     
     recognition.start();
@@ -184,6 +190,7 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
       await toggleCapacitorSTT();
     } else {
       if (isListening) {
+        try { webRecognitionRef.current?.stop(); } catch {}
         setIsListening(false);
       } else {
         startWebSTT();

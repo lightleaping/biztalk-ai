@@ -2,7 +2,7 @@ import { SpeechRecognition } from '@capacitor-community/speech-recognition'
 import type { PluginListenerHandle } from '@capacitor/core'
 
 let isListening = false
-let isToggling = false
+let sessionVersion = 0
 let partialHandle: PluginListenerHandle | null = null
 let resultHandle: PluginListenerHandle | null = null
 let pauseHandle: PluginListenerHandle | null = null
@@ -37,11 +37,16 @@ export async function startListening(onText: (text: string) => void, lang = 'en-
     return
   }
 
+  const mySession = ++sessionVersion
+  // start()가 반환되기 전에도 사용자가 즉시 중단할 수 있어야 한다.
+  isListening = true
+
+  try {
   const perm = await SpeechRecognition.checkPermissions()
-  if (perm.speechRecognition !== 'granted') {
+  if (perm.speechRecognition !== 'granted' || perm.microphone !== 'granted') {
     console.log('🔐 권한 요청 중...')
     const res = await SpeechRecognition.requestPermissions()
-    if (res.speechRecognition !== 'granted') {
+    if (res.speechRecognition !== 'granted' || res.microphone !== 'granted') {
       // Android에서 설정 열기
       try {
         const { App } = await import('@capacitor/app')
@@ -80,57 +85,53 @@ export async function startListening(onText: (text: string) => void, lang = 'en-
 
   console.log('🎤 음성 인식 시작:', lang)
   await SpeechRecognition.start({ language: lang, partialResults: true, popup: false })
-  isListening = true
+  // start 중에 중단 요청이 들어온 경우, 늦게 시작된 네이티브 세션도 다시 정지한다.
+  if (!isListening || mySession !== sessionVersion) {
+    try { await SpeechRecognition.stop() } catch {}
+  }
+  } catch (error) {
+    if (mySession === sessionVersion) isListening = false
+    await removeRecognitionListeners()
+    throw error
+  }
 }
 
 export async function stopListening() {
-  if (!isListening) {
-    console.log('⚠️ 음성 인식이 실행 중이지 않음')
-    return
-  }
-  
+  const hadActiveSession = isListening || partialHandle !== null || resultHandle !== null
+  ++sessionVersion
+  // UI가 기다리지 않고 바로 정지 상태로 바뀔 수 있게 먼저 갱신한다.
+  isListening = false
   console.log('🛑 음성 인식 중지 중...')
   try {
-    await SpeechRecognition.stop()
+    // 일부 Android 음성 서비스는 stop() 응답을 주지 않는다. UI를 영구 대기시키지 않는다.
+    await Promise.race([
+      SpeechRecognition.stop(),
+      new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+    ])
   } catch (e) {
-    console.error('❌ stop() 실패:', e)
+    if (hadActiveSession) console.error('❌ stop() 실패:', e)
   } finally {
-    // 리스너 해제 (필수!)
-    console.log('🧹 리스너 해제 중...')
-    try { 
-      await partialHandle?.remove() 
-      console.log('  ✓ partialHandle removed')
-    } catch {}
-    try { 
-      await resultHandle?.remove()
-      console.log('  ✓ resultHandle removed')
-    } catch {}
-    
-    partialHandle = null
-    resultHandle = null
-    isListening = false
+    await removeRecognitionListeners()
     console.log('✅ 음성 인식 완전 중지 완료')
   }
 }
 
+async function removeRecognitionListeners() {
+  const partial = partialHandle
+  const result = resultHandle
+  partialHandle = null
+  resultHandle = null
+  try { await partial?.remove() } catch {}
+  try { await result?.remove() } catch {}
+}
+
 export async function toggleListening(onText: (text: string) => void, lang = 'en-US') {
-  if (isToggling) {
-    console.log('⏳ 토글 진행 중, 대기...')
-    return
+  if (isListening) {
+    await stopListening()
+    return 'stopped'
   }
-  
-  isToggling = true
-  try {
-    if (isListening) {
-      await stopListening()
-      return 'stopped'
-    } else {
-      await startListening(onText, lang)
-      return 'listening'
-    }
-  } finally {
-    isToggling = false
-  }
+  await startListening(onText, lang)
+  return isListening ? 'listening' : 'stopped'
 }
 
 // 컨트롤러 객체 export
