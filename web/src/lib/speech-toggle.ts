@@ -43,10 +43,14 @@ export async function startListening(onText: (text: string) => void, lang = 'en-
 
   try {
   const perm = await SpeechRecognition.checkPermissions()
-  if (perm.speechRecognition !== 'granted' || perm.microphone !== 'granted') {
+  const permissionGranted = (status: any) =>
+    status.speechRecognition === 'granted' &&
+    (status.microphone == null || status.microphone === 'granted')
+
+  if (!permissionGranted(perm)) {
     console.log('🔐 권한 요청 중...')
     const res = await SpeechRecognition.requestPermissions()
-    if (res.speechRecognition !== 'granted' || res.microphone !== 'granted') {
+    if (!permissionGranted(res)) {
       // Android에서 설정 열기
       try {
         const { App } = await import('@capacitor/app')

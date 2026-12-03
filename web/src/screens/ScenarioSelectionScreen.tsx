@@ -211,37 +211,37 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
   return (
     <div className="h-full flex flex-col bg-background">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
+      <div className="px-4 sm:px-6 pt-5 pb-4 bg-white border-b border-gray-200">
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="p-2 -ml-2">
             <ArrowLeft size={24} />
           </button>
-          <h2>연습 방식 선택</h2>
+          <h2 className="text-2xl font-semibold leading-tight tracking-tight">연습 방식 선택</h2>
         </div>
       </div>
 
       {/* Mode Selection */}
       <Tabs value={selectedMode} onValueChange={setSelectedMode} className="flex-1 flex flex-col">
-        <TabsList className="w-auto grid grid-cols-3 p-1 bg-gray-100 mx-4 sm:mx-6 mt-4 rounded-xl">
-          <TabsTrigger value="instant" className="rounded-lg data-[state=active]:bg-white">
-            <Zap size={16} className="mr-2" />
+        <TabsList className="w-auto h-14 grid grid-cols-3 p-1 bg-gray-100 mx-4 sm:mx-6 mt-4 rounded-xl">
+          <TabsTrigger value="instant" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+            <Zap size={18} className="mr-1.5 shrink-0" />
             즉석
           </TabsTrigger>
-          <TabsTrigger value="fixed" className="rounded-lg data-[state=active]:bg-white">
-            <BookOpen size={16} className="mr-2" />
+          <TabsTrigger value="fixed" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+            <BookOpen size={18} className="mr-1.5 shrink-0" />
             주제 선택
           </TabsTrigger>
-          <TabsTrigger value="game" className="rounded-lg data-[state=active]:bg-white">
-            <Gamepad2 size={16} className="mr-2" />
+          <TabsTrigger value="game" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+            <Gamepad2 size={18} className="mr-1.5 shrink-0" />
             스토리
           </TabsTrigger>
         </TabsList>
 
         {/* Instant Scenario */}
-        <TabsContent value="instant" className="flex-1 overflow-y-auto px-6 py-4 mt-0">
-          <Card className="p-6 rounded-3xl border-2 border-gray-100 mb-4">
-            <h3 className="mb-2">원하는 주제로 시작</h3>
-            <p className="text-sm text-gray-600 mb-4">업무 상황을 입력하거나 AI가 주제를 만들게 하세요</p>
+        <TabsContent value="instant" className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 mt-0">
+          <Card className="p-5 sm:p-6 rounded-3xl border-2 border-gray-100 mb-4">
+            <h3 className="mb-2 text-xl font-semibold leading-snug">원하는 주제로 시작</h3>
+            <p className="text-base leading-7 text-gray-700 mb-5">연습할 업무 상황을 직접 입력하거나, 마이크로 말씀해 주세요.</p>
             
             <div className="space-y-3">
               <div className="relative">
@@ -250,7 +250,7 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
                   placeholder="예: 프로젝트 일정 협의"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="w-full h-14 pl-4 pr-12 rounded-xl bg-gray-50 border-2 border-gray-200 focus:border-primary outline-none"
+                  className="w-full min-h-14 pl-4 pr-12 rounded-xl bg-gray-50 border-2 border-gray-300 focus:border-primary outline-none text-base leading-6 placeholder:text-gray-500"
                 />
                 <button className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-primary">
                   <Type size={20} />
@@ -260,14 +260,14 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
               <div className="relative">
                 <button 
                   onClick={handleVoiceTopicInput}
-                  className={`w-full h-14 pl-4 pr-12 rounded-xl border-2 transition-colors flex items-center ${
+                  className={`w-full min-h-16 pl-4 pr-14 py-2 rounded-xl border-2 transition-colors flex items-center text-left text-base leading-6 font-medium ${
                     isRecordingTopic 
                       ? 'bg-red-50 border-red-400 text-red-600' 
                       : 'bg-gray-50 border-gray-200 hover:border-primary text-gray-600'
                   }`}
                   disabled={isGenerating}
                 >
-                  {isRecordingTopic ? '음성 인식 중...' : '연습할 업무 상황을 말해 주세요'}
+                  {isRecordingTopic ? '듣고 있습니다. 누르면 중지됩니다.' : '마이크로 업무 상황 말하기'}
                 </button>
                 <button 
                   onClick={handleVoiceTopicInput}
@@ -284,15 +284,15 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
             <Button
               onClick={handleStartInstantScenario}
               disabled={isGenerating}
-              className="w-full h-14 rounded-xl bg-primary hover:bg-primary/90 mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-14 rounded-xl bg-primary hover:bg-primary/90 mt-6 text-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isGenerating ? '시나리오 생성 중...' : '대화 시작'}
             </Button>
-            {instantError && <p className="mt-3 p-3 rounded-xl bg-red-50 text-sm text-red-700" role="alert">{instantError}</p>}
+            {instantError && <p className="mt-4 p-4 rounded-xl border border-red-200 bg-red-50 text-base leading-6 font-medium text-red-800" role="alert">{instantError}</p>}
           </Card>
 
           <div className="mb-2">
-            <p className="text-sm mb-3">추천 주제</p>
+            <p className="text-base font-semibold text-gray-800 mb-3">추천 주제</p>
             <div className="flex flex-wrap gap-2">
               {[
                 '제품 출시 회의',
@@ -307,7 +307,7 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
                 <button
                   key={suggestion}
                   onClick={() => setTopic(suggestion)}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-full text-sm transition-colors"
+                  className="min-h-11 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-full text-base leading-5 font-medium text-gray-800 transition-colors"
                 >
                   {suggestion}
                 </button>

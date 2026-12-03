@@ -67,7 +67,8 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
       if (isActive) {
         try {
           const perm = await SpeechRecognition.checkPermissions();
-          if (perm.speechRecognition === 'granted' && perm.microphone === 'granted') {
+          if (perm.speechRecognition === 'granted' &&
+              ((perm as any).microphone == null || (perm as any).microphone === 'granted')) {
             console.log('✅ 마이크 권한 허용됨 (설정 복귀)');
             setHasPermission(true);
           }
