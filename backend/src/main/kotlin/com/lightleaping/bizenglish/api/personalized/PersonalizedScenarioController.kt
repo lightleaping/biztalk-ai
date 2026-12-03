@@ -661,17 +661,16 @@ class PersonalizedScenarioController(
         return """
             Create a fixed business English scenario that maintains topic consistency:
             
-            User: Level ${profile.level}, ${profile.businessRole} in ${profile.industry}
             Fixed Topic: ${request.topic}
-            Difficulty: ${request.difficulty ?: profile.preferredDifficulty}
-            Duration: ${request.duration ?: profile.sessionLength} minutes
+            Difficulty: ${request.difficulty ?: "intermediate"}
+            Duration: ${request.duration ?: 10} minutes
             
             Requirements:
             - Topic must remain focused on "${request.topic}" throughout the conversation
             - Guide conversations back to the main topic if user deviates
             - Provide gentle topic corrections and redirections
             - Maintain professional business context
-            - Target weak areas: ${profile.weakAreas.joinToString(", ")}
+            - Use the same assessment standard for every learner who selects this topic
             
             Generate a complete scenario with:
             - 2-3 characters relevant to the topic
@@ -718,6 +717,7 @@ class PersonalizedScenarioController(
             - Learning style: ${profile.learningStyle}
             - Business context relevant to ${profile.businessRole}
             - Realistic business situations (small talk, meetings, emails, chats, appointments)
+            - When the topic calls for it, use a phone call, reservation/booking, purchasing/order, or cart/quote-review flow
             
             Generate a complete scenario with:
             - 2-3 characters (colleagues, clients, business partners)
@@ -742,6 +742,9 @@ class PersonalizedScenarioController(
             - Conversations should feel natural and realistic
             - Keep conversations concise and focused
             - Include various communication modes: voice-friendly dialogue, written messages, meeting discussions
+            - Match the interaction format to the topic. Phone calls need call opening/identity confirmation/closing;
+              reservations need availability, date/time and confirmation; orders need item/quantity/price/delivery confirmation;
+              cart or quotation reviews need add/remove/change decisions and a final summary before confirmation
             - User can respond via voice (spoken) or text (typed)
             - Provide rich, contextual responses that build on previous exchanges
             
@@ -777,23 +780,22 @@ class PersonalizedScenarioController(
         return """
             Create game progression stages for a business English learning game with character likability system:
             
-            User Profile:
-            - Level: ${profile.level}
-            - Business Role: ${profile.businessRole}
-            - Industry: ${profile.industry}
+            Story Mode Context:
+            - Use a shared professional workplace setting rather than the learner's personal profile
             - Completed Stages: ${request.completedStages}
             - Current Progress: ${request.currentProgress}%
             
             Game Features:
             - Character likability affects dialogue and outcomes
-            - Multiple business situations (small talk, meetings, emails, chats, appointments)
+            - Multiple business situations (small talk, meetings, emails, chats, appointments, phone calls,
+              reservations/bookings, purchasing/orders, and cart or quotation reviews)
             - Context-aware conversations that build on previous interactions
             - Progressive difficulty with meaningful choices
             - Clear story arc leading to appropriate endings
             
             Generate ${request.stageCount ?: 5} stages that:
             1. Progress logically in business complexity
-            2. Match the user's career path in ${profile.industry}
+            2. Follow the shared career story and previous player choices
             3. Include character relationships and likability mechanics
             4. Have clear objectives and rewards
             5. Build upon previous learning and conversations
@@ -804,7 +806,7 @@ class PersonalizedScenarioController(
             - Clear title and description
             - Business context and challenges
             - Character interactions with likability impact
-            - Learning objectives targeting ${profile.weakAreas.joinToString(", ")}
+            - Learning objectives appropriate to the current story stage
             - Success criteria
             - Multiple choice options affecting character relationships
             - Context from previous stages
@@ -812,7 +814,7 @@ class PersonalizedScenarioController(
             Characters should:
             - Have distinct personalities and communication styles
             - React to player choices and build relationships
-            - Be relevant to ${profile.businessRole} in ${profile.industry}
+            - Be relevant to the shared workplace story and their established roles
             - Show likability changes based on interactions
         """.trimIndent()
     }

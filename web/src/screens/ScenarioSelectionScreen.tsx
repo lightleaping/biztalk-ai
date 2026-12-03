@@ -294,7 +294,16 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
           <div className="mb-2">
             <p className="text-sm mb-3">추천 주제</p>
             <div className="flex flex-wrap gap-2">
-              {['제품 출시 회의', '예산 계획', '팀 회고', '성과 평가'].map((suggestion) => (
+              {[
+                '제품 출시 회의',
+                '예산 계획',
+                '팀 회고',
+                '성과 평가',
+                '해외 고객과 전화 통화',
+                '출장 일정 예약',
+                '사무용품 주문 및 견적 확인',
+                '구매 목록 변경 후 최종 확인',
+              ].map((suggestion) => (
                 <button
                   key={suggestion}
                   onClick={() => setTopic(suggestion)}
