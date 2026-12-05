@@ -22,7 +22,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 @EnableWebSecurity
 class SecurityConfig(
     private val jwtAuthenticationFilter: JwtAuthenticationFilter,
-    @Value("\${app.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*,capacitor://localhost}")
+    @Value("\${app.cors.allowed-origins:http://localhost:*,https://localhost,http://127.0.0.1:*,capacitor://localhost}")
     private val allowedOrigins: String
 ) {
 

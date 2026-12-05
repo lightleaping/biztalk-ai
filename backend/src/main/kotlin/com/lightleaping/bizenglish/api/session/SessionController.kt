@@ -5,9 +5,11 @@ import com.lightleaping.bizenglish.domain.session.SessionRepository
 import com.lightleaping.bizenglish.domain.session.SessionTurnRepository
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.*
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 
 @RestController
 @RequestMapping("/api/session")
+@ConditionalOnProperty(prefix = "app.features", name = ["legacy-session-api"], havingValue = "true", matchIfMissing = false)
 class SessionController(
     private val sessionService: SessionService,
     private val sessionRepository: SessionRepository,
@@ -17,7 +19,6 @@ class SessionController(
     @PostMapping("/start")
     fun startSession(@RequestBody request: SessionStartRequest): ResponseEntity<Any> {
         return try {
-            println("Session start request: $request")
             val response = sessionService.startSession(
                 userId = request.userId,
                 scenarioId = request.scenarioId,
@@ -35,7 +36,6 @@ class SessionController(
     @PostMapping("/{sessionId}/turn")
     fun submitTurn(@PathVariable sessionId: Long, @RequestBody request: SessionTurnRequest): ResponseEntity<Any> {
         return try {
-            println("Session turn request: sessionId=$sessionId, request=$request")
             val response = sessionService.submitTurn(
                 sessionId = sessionId,
                 userResponse = request.userResponse,

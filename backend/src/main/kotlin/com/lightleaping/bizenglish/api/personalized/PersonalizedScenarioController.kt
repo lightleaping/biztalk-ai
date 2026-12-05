@@ -1,6 +1,7 @@
 package com.lightleaping.bizenglish.api.personalized
 
 import com.lightleaping.bizenglish.application.ai.AiService
+import com.lightleaping.bizenglish.application.badge.BadgeService
 import com.lightleaping.bizenglish.domain.PersonalizedProfileRepository
 import com.lightleaping.bizenglish.domain.PerformanceDataRepository
 import org.springframework.http.ResponseEntity
@@ -14,7 +15,8 @@ class PersonalizedScenarioController(
     private val profileRepository: PersonalizedProfileRepository,
     private val performanceRepository: PerformanceDataRepository,
     private val scenarioSessionService: com.lightleaping.bizenglish.application.scenario.ScenarioSessionService,
-    private val characterService: com.lightleaping.bizenglish.application.service.CharacterService
+    private val characterService: com.lightleaping.bizenglish.application.service.CharacterService,
+    private val badgeService: BadgeService
 ) {
 
     @PostMapping("/scenarios")
@@ -42,8 +44,7 @@ class PersonalizedScenarioController(
             ))
         } catch (e: Exception) {
             println("Personalized scenario generation error: ${e.message}")
-            e.printStackTrace()
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(502).body(mapOf("success" to false, "error" to "AI 시나리오를 완성하지 못했습니다. 잠시 후 다시 시도해 주세요."))
         }
     }
 
@@ -170,10 +171,9 @@ class PersonalizedScenarioController(
             ))
         } catch (e: Exception) {
             println("💥 Instant scenario generation error: ${e.message}")
-            e.printStackTrace()
             ResponseEntity.status(500).body(mapOf(
                 "success" to false,
-                "error" to "시나리오 생성 실패: ${e.message}",
+                "error" to "시나리오를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
                 "errorType" to "GENERAL_ERROR",
                 "retryable" to true
             ))
@@ -213,8 +213,7 @@ class PersonalizedScenarioController(
             ))
         } catch (e: Exception) {
             println("Fixed scenario generation error: ${e.message}")
-            e.printStackTrace()
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(502).body(mapOf("success" to false, "error" to "선택한 주제의 시나리오를 완성하지 못했습니다. 다시 시도해 주세요."))
         }
     }
 
@@ -243,8 +242,7 @@ class PersonalizedScenarioController(
             ))
         } catch (e: Exception) {
             println("Game stage generation error: ${e.message}")
-            e.printStackTrace()
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(502).body(mapOf("success" to false, "error" to "스토리를 완성하지 못했습니다. 잠시 후 다시 시도해 주세요."))
         }
     }
 
@@ -330,6 +328,28 @@ class PersonalizedScenarioController(
                 interaction["characterId"] = resolvedCharacterId
                 interaction["newLikability"] = relationship.likabilityScore.toInt()
                 interaction["relationshipStatus"] = relationship.relationshipLevel
+                badgeService.checkAndAwardBadges(
+                    userId = request.userId,
+                    eventType = "character_interaction",
+                    eventData = mapOf(
+                        "userId" to request.userId,
+                        "characterId" to resolvedCharacterId,
+                        "likability" to relationship.likabilityScore.toInt(),
+                        "likabilityChange" to delta.toInt(),
+                        "context" to request.context
+                    )
+                )
+            }
+            request.sessionId?.takeIf { it.isNotBlank() }?.let { sessionId ->
+                scenarioSessionService.updateCharacterAfterFollowUp(
+                    sessionId = sessionId,
+                    userId = request.userId,
+                    characterKey = request.characterKey ?: resolvedCharacterId?.toString() ?: request.characterName,
+                    likability = ((interaction["newLikability"] as? Number)?.toInt()
+                        ?: (request.characterLikability + delta.toInt())).coerceIn(0, 100),
+                    relationshipStatus = interaction["relationshipStatus"]?.toString() ?: "업무 관계",
+                    changeReason = interaction["changeReason"]?.toString() ?: "후속 대화 내용이 관계에 반영되었습니다."
+                )
             }
             
             ResponseEntity.ok(mapOf(
@@ -408,11 +428,16 @@ class PersonalizedScenarioController(
         val reaction = response["characterReactions"] as? Map<*, *> ?: emptyMap<String, Any>()
         val dialogue = response["characterDialogue"] as? Map<*, *> ?: emptyMap<String, Any>()
         val change = (reaction["likabilityChange"] as? Number)?.toInt() ?: 0
-        val boundedChange = change.coerceIn(-8, 8)
+        val normalizedMessage = request.userMessage.trim().lowercase()
+        val clearlyHostile = listOf("shut up", "stupid", "useless", "hate", "idiot", "whatever").any { normalizedMessage.contains(it) }
+        val politeOrNeutral = listOf("hello", "hi", "how are you", "thank", "please", "nice to", "glad to").any { normalizedMessage.contains(it) }
+        // 짧고 정상적인 인사·응답을 모델의 흔들림만으로 감점하지 않는다.
+        val boundedChange = if (change < 0 && politeOrNeutral && !clearlyHostile) 0 else change.coerceIn(-8, 8)
         val newLikability = (storedLikability + boundedChange).coerceIn(0, 100)
         return mapOf(
             "characterResponse" to (dialogue["response"] ?: throw IllegalStateException("OpenAI 캐릭터 응답이 없습니다.")),
             "likabilityChange" to boundedChange,
+            "changeReason" to (reaction["feedback"] ?: reaction["reason"] ?: if (boundedChange == 0) "관계에 큰 변화가 없는 자연스러운 대화였습니다." else "캐릭터의 성격과 대화 맥락을 기준으로 반영되었습니다."),
             "newLikability" to newLikability,
             "attitude" to (dialogue["attitude"] ?: "neutral"),
             "relationshipStatus" to (dialogue["relationshipStatus"] ?: "neutral"),
@@ -823,23 +848,34 @@ class PersonalizedScenarioController(
         aiResponse: Map<String, Any>,
         profile: com.lightleaping.bizenglish.domain.PersonalizedProfile
     ): List<Map<String, Any>> {
-        return listOf(
-            mapOf<String, Any>(
-                "id" to "personalized_${System.currentTimeMillis()}",
-                "title" to "Personalized Business Meeting",
-                "description" to "AI-generated scenario tailored for ${profile.businessRole}",
-                "difficulty" to profile.preferredDifficulty,
-                "estimatedDuration" to profile.sessionLength,
-                "personalizedFor" to mapOf(
-                    "userId" to profile.userId,
-                    "level" to profile.level,
-                    "weakAreas" to profile.weakAreas,
-                    "interests" to profile.interests
-                ),
-                "characters" to generatePersonalizedCharacters(profile),
-                "stages" to generatePersonalizedStages(profile)
+        val characters = (aiResponse["characters"] as? List<Map<String, Any>>)
+            ?.filter { !it["name"].toString().isBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalStateException("OpenAI 캐릭터 생성 결과가 비어 있습니다.")
+        val stages = (aiResponse["stages"] as? List<Map<String, Any>>)
+            ?.filter { !it["message"].toString().isBlank() }
+            ?.takeIf { it.size >= 3 }
+            ?: throw IllegalStateException("OpenAI 시나리오 단계가 충분하지 않습니다.")
+        val title = (aiResponse["title"] as? String)?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("OpenAI 시나리오 제목이 비어 있습니다.")
+        return listOf(aiResponse + mapOf(
+            "id" to ((aiResponse["id"] as? String)?.takeIf { it.isNotBlank() } ?: "personalized_${System.currentTimeMillis()}"),
+            "title" to title,
+            "description" to ((aiResponse["description"] as? String)?.takeIf { it.isNotBlank() } ?: title),
+            "difficulty" to (aiResponse["difficulty"] ?: profile.preferredDifficulty),
+            "estimatedDuration" to (aiResponse["estimatedDuration"] ?: profile.sessionLength),
+            "characters" to characters,
+            "stages" to stages,
+            "provider" to "openai",
+            "aiGenerated" to true,
+            "isFallback" to (aiResponse["isFallback"] == true),
+            "personalizedFor" to mapOf(
+                "userId" to profile.userId,
+                "level" to profile.level,
+                "weakAreas" to profile.weakAreas,
+                "interests" to profile.interests
             )
-        )
+        ))
     }
 
     private fun parseInstantScenario(
@@ -856,8 +892,14 @@ class PersonalizedScenarioController(
         val estimatedDuration = aiResponse["estimatedDuration"] as? Int ?: profile.sessionLength
         
         // AI가 생성한 캐릭터와 스테이지 사용
-        val characters = aiResponse["characters"] as? List<Map<String, Any>> ?: generateDynamicCharacters(profile)
-        val stages = aiResponse["stages"] as? List<Map<String, Any>> ?: generateDefaultStages(profile, characters)
+        val characters = (aiResponse["characters"] as? List<Map<String, Any>>)
+            ?.filter { !it["name"].toString().isBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalStateException("OpenAI 캐릭터 생성 결과가 비어 있습니다. 다시 생성해 주세요.")
+        val stages = (aiResponse["stages"] as? List<Map<String, Any>>)
+            ?.filter { !it["message"].toString().isBlank() }
+            ?.takeIf { it.size >= 3 }
+            ?: throw IllegalStateException("OpenAI 시나리오 단계가 충분하지 않습니다. 다시 생성해 주세요.")
         
         println("🎯 AI 데이터 사용: title=$title, characters=${characters.size}, stages=${stages.size}")
         
@@ -955,6 +997,14 @@ class PersonalizedScenarioController(
         profile: com.lightleaping.bizenglish.domain.PersonalizedProfile,
         request: FixedScenarioRequest
     ): Map<String, Any> {
+        val characters = (aiResponse["characters"] as? List<Map<String, Any>>)
+            ?.filter { !it["name"].toString().isBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalStateException("OpenAI 캐릭터 생성 결과가 비어 있습니다. 다시 생성해 주세요.")
+        val stages = (aiResponse["stages"] as? List<Map<String, Any>>)
+            ?.filter { !it["message"].toString().isBlank() }
+            ?.takeIf { it.size >= 3 }
+            ?: throw IllegalStateException("OpenAI 시나리오 단계가 충분하지 않습니다. 다시 생성해 주세요.")
         return aiResponse + mapOf(
             "scenarioType" to "fixed",
             "topic" to request.topic,
@@ -964,52 +1014,9 @@ class PersonalizedScenarioController(
             "isPersistent" to true,
             "topicMaintenance" to true,
             "personalized" to true,
-            "isFallback" to (aiResponse["isFallback"] == true)
-        )
-        @Suppress("UNREACHABLE_CODE")
-        // 고정 시나리오: 하드코딩된 캐릭터 + AI 생성 대화
-        val scenarioId = "fixed_${request.topic.replace(" ", "_").lowercase()}_${System.currentTimeMillis()}"
-        
-        // AI 응답에서 대화 관련 데이터 추출
-        val title = aiResponse["title"] as? String ?: "Fixed Topic: ${request.topic}"
-        val description = aiResponse["description"] as? String ?: "Structured conversation focused on ${request.topic}"
-        val context = aiResponse["context"] as? String ?: "Business scenario focused on ${request.topic}"
-        val dialogueStarter = aiResponse["dialogue_starter"] as? String ?: "Hello! Let's discuss about ${request.topic}."
-        val keyPhrases = aiResponse["key_phrases"] as? List<String> ?: emptyList()
-        val expectedResponseHint = aiResponse["expected_response_hint"] as? String ?: "Respond appropriately to the conversation."
-        
-        // 하드코딩된 고정 캐릭터 생성 (캐릭터 특성 포함)
-        val fixedCharacters = generateFixedCharactersForTopic(request.topic)
-        
-        // AI가 생성한 대화 내용을 기반으로 스테이지 생성 (캐릭터 특성 반영)
-        val stages = generateFixedStagesWithAI(
-            request.topic, 
-            fixedCharacters, 
-            dialogueStarter, 
-            keyPhrases, 
-            expectedResponseHint,
-            aiResponse
-        )
-
-        return mapOf(
-            "id" to scenarioId,
-            "title" to title,
-            "description" to description,
-            "context" to context,
-            "difficulty" to (request.difficulty ?: profile.preferredDifficulty),
-            "estimatedDuration" to (request.duration ?: profile.sessionLength),
-            "topic" to request.topic,
-            "scenarioType" to "fixed",
-            "characterSystem" to "static_with_ai_dialogue", // 고정 캐릭터 + AI 대화
-            "isPersistent" to true,
-            "topicMaintenance" to true,
-            "characters" to fixedCharacters,
+            "characters" to characters,
             "stages" to stages,
-            "keyPhrases" to keyPhrases,
-            "dialogueStarter" to dialogueStarter,
-            "expectedResponseHint" to expectedResponseHint,
-            "personalized" to false, // 고정 시나리오는 개인화되지 않음
-            "aiGeneratedDialogue" to true // 대화만 AI로 생성됨을 표시
+            "isFallback" to (aiResponse["isFallback"] == true)
         )
     }
 
@@ -1118,36 +1125,6 @@ class PersonalizedScenarioController(
             "currentProgress" to request.currentProgress,
             "personalized" to true,
             "isFallback" to (aiResponse["isFallback"] == true)
-        )
-        @Suppress("UNREACHABLE_CODE")
-        // 게임 시나리오: 고정 캐릭터 + 생성 캐릭터 + 숨겨진 캐릭터
-        val scenarioId = "game_${System.currentTimeMillis()}"
-        val title = "직장 생활 성장 스토리"
-        val description = "선택과 관계 변화에 따라 전개되는 비즈니스 영어 커리어 시뮬레이션"
-        
-        // 게임용 혼합 캐릭터 세트 생성
-        val gameCharacters = generateMixedGameCharacterCast(profile, aiResponse)
-        
-        val stages = generateGameStagesWithMixedCharacters(gameCharacters, request)
-
-        return mapOf(
-            "id" to scenarioId,
-            "title" to title,
-            "description" to description,
-            "difficulty" to profile.preferredDifficulty,
-            "estimatedDuration" to 30,
-            "scenarioType" to "game",
-            "characterSystem" to "mixed_fixed_generated_hidden", // 고정 + 생성 + 숨겨진 캐릭터
-            "isPersistent" to true,
-            "characters" to gameCharacters,
-            "stages" to stages,
-            "personalized" to true,
-            "gameMode" to true,
-            "characterTypes" to mapOf(
-                "fixed" to gameCharacters.count { it["characterType"] == "game_fixed" },
-                "generated" to gameCharacters.count { it["characterType"] == "game_generated" },
-                "hidden" to gameCharacters.count { it["characterType"] == "game_hidden" }
-            )
         )
     }
 
@@ -1899,7 +1876,9 @@ data class CharacterInteractionRequest(
     val characterLikability: Int,
     val userMessage: String,
     val context: String,
-    val inputMethod: String = "text"
+    val inputMethod: String = "text",
+    val sessionId: String? = null,
+    val characterKey: String? = null
 )
 
 data class ShareScenarioRequest(

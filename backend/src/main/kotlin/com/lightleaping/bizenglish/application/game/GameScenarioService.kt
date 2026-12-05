@@ -5,6 +5,7 @@ import com.lightleaping.bizenglish.domain.GameScenarioEnding
 import com.lightleaping.bizenglish.domain.GameScenarioSave
 import com.lightleaping.bizenglish.repository.GameScenarioEndingRepository
 import com.lightleaping.bizenglish.repository.GameScenarioSaveRepository
+import com.lightleaping.bizenglish.application.badge.BadgeService
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -12,7 +13,8 @@ import java.time.LocalDateTime
 class GameScenarioService(
     private val gameScenarioSaveRepository: GameScenarioSaveRepository,
     private val gameScenarioEndingRepository: GameScenarioEndingRepository,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val badgeService: BadgeService
 ) {
     
     fun saveGameProgress(
@@ -116,7 +118,20 @@ class GameScenarioService(
             playTime = playTime
         )
         
-        gameScenarioEndingRepository.save(gameEnding)
+        val savedEnding = gameScenarioEndingRepository.save(gameEnding)
+
+        badgeService.checkAndAwardBadges(
+            userId = userId,
+            eventType = "ending_unlocked",
+            eventData = mapOf(
+                "userId" to userId,
+                "endingId" to (savedEnding.id ?: 0L),
+                "scenarioId" to scenarioId,
+                "endingType" to endingType,
+                "score" to finalScore,
+                "likability" to (characterRelationships.values.mapNotNull { (it as? Number)?.toInt() }.maxOrNull() ?: 0)
+            )
+        )
         
         // 진행 중인 저장 파일들을 완료 상태로 변경
         val activeSaves = gameScenarioSaveRepository.findByUserIdAndScenarioId(userId, scenarioId)

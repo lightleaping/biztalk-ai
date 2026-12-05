@@ -1,39 +1,44 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ArrowLeft, Send, Heart, TrendingUp, TrendingDown } from 'lucide-react';
+import { ArrowLeft, Send, Heart, TrendingUp, TrendingDown, Mic, Square, Volume2 } from 'lucide-react';
 import { Input } from '../components/ui/input';
 import { Button } from '../components/ui/button';
 import { Progress } from '../components/ui/progress';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { apiClient, type CharacterRecord } from '../lib/api';
 import { characterPortrait } from '../lib/visual-assets';
+import { speechController } from '../lib/speech-toggle';
+import { speakText } from '../lib/text-to-speech';
 
 interface Message {
   id: number;
   sender: 'user' | 'character';
   text: string;
   likabilityChange?: number;
+  relationshipNote?: string;
   timestamp: Date;
 }
 
 interface CharacterChatScreenProps {
   characterId: string;
   onBack: () => void;
+  reflectionContext?: { sessionId?: string; title?: string; score?: number } | null;
 }
 
-export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreenProps) {
+export function CharacterChatScreen({ characterId, onBack, reflectionContext }: CharacterChatScreenProps) {
   const isSelfMode = characterId === 'self';
   
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>(isSelfMode ? [{ id: 1, sender: 'character', text: reflectionContext?.title ? `Let’s reflect on your “${reflectionContext.title}” practice. What part felt most difficult, and why?` : 'Let’s reflect on your recent business English practice. What felt most difficult, and why?', timestamp: new Date() }] : []);
   const [inputText, setInputText] = useState('');
   const [likability, setLikability] = useState(50);
   const [likabilityChange, setLikabilityChange] = useState<number | null>(null);
   const [serverCharacter, setServerCharacter] = useState<CharacterRecord | null>(null);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const character = isSelfMode
-    ? { name: 'AI Coach', role: 'Self-Reflection', avatar: 'https://api.dicebear.com/9.x/personas/svg?seed=AI-Coach' }
+    ? { name: 'AI 코치', role: '대화 복기', avatar: '/assets/profile-avatars/avatar-04.jpg' }
     : serverCharacter
       ? { name: serverCharacter.name, role: serverCharacter.role, avatar: characterPortrait(serverCharacter.name, serverCharacter.avatarUrl) }
       : null;
@@ -47,7 +52,9 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
         const userId = Number(localStorage.getItem('userId') || '0');
         const relationships = userId ? await apiClient.getCharacterRelationships(userId) : null;
         const relationship = relationships?.data?.find((item) => String(item.characterId) === characterId);
-        setLikability(Math.round(relationship?.likability ?? found.initialLikability ?? 50));
+        const initial = Number(relationship?.likability ?? found.initialLikability ?? 50);
+        setLikability(Number.isFinite(initial) ? Math.max(0, Math.min(100, Math.round(initial))) : 50);
+        setMessages(current => current.length ? current : [{ id: Date.now(), sender: 'character', text: `Hi, I'm ${found.name}. How can I help you practice today?`, timestamp: new Date() }]);
       }
       else setError('캐릭터 정보를 찾을 수 없습니다.');
     }).catch(() => setError('캐릭터 정보를 불러오지 못했습니다.'));
@@ -79,7 +86,8 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
     setSending(true); setError('');
     const userId = Number(localStorage.getItem('userId') || '0');
     try {
-      const result = await apiClient.interactWithCharacter({ userId, characterId: isSelfMode ? undefined : Number(characterId), characterName: character.name, characterRole: character.role, characterLikability: likability, userMessage: submittedText, context: isSelfMode ? 'self-reflection-coaching' : 'free-character-chat', inputMethod: 'text' });
+      const reflectionDetails = isSelfMode && reflectionContext ? `session=${reflectionContext.sessionId || 'recent'}; title=${reflectionContext.title || 'recent practice'}; score=${reflectionContext.score ?? 'unknown'}` : '';
+      const result = await apiClient.interactWithCharacter({ userId, characterId: isSelfMode ? undefined : Number(characterId), characterName: character.name, characterRole: character.role, characterLikability: likability, userMessage: submittedText, context: isSelfMode ? `self-reflection-coaching; ${reflectionDetails}` : 'free-character-chat', inputMethod: 'text' });
       const interaction = result.data?.interaction;
       if (!result.success || !interaction) throw new Error(result.error || 'AI 캐릭터 응답을 받지 못했습니다.');
       const response = { text: interaction.characterResponse, likabilityChange: isSelfMode ? 0 : interaction.likabilityChange };
@@ -90,13 +98,15 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
         text: response.text,
         likabilityChange: response.likabilityChange,
         timestamp: new Date(),
+        relationshipNote: interaction.changeReason,
       };
 
       setMessages(prev => [...prev, characterMessage]);
 
       // Update likability (only for non-self mode)
       if (!isSelfMode && response.likabilityChange !== 0) {
-        setLikability(response.newLikability);
+        const next = Number(interaction.newLikability);
+        setLikability(Number.isFinite(next) ? Math.max(0, Math.min(100, Math.round(next))) : likability);
 
         // Show likability change notification
         setLikabilityChange(response.likabilityChange);
@@ -109,6 +119,15 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
     }
   };
 
+  const toggleVoice = async () => {
+    setError('');
+    try {
+      if (isRecording) { await speechController.stop(); setIsRecording(false); return; }
+      setIsRecording(true);
+      await speechController.start(text => setInputText(text), 'en-US', () => setIsRecording(false));
+    } catch { setIsRecording(false); setError('음성 인식을 시작하지 못했습니다. 마이크 권한을 확인해 주세요.'); }
+  };
+
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -117,15 +136,15 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
   };
 
   if (!character) {
-    return <div className="h-full flex items-center justify-center p-6 bg-background"><div className="text-center"><p className="text-gray-600">{error || '캐릭터 정보를 불러오는 중입니다...'}</p><Button variant="outline" className="mt-4" onClick={onBack}>돌아가기</Button></div></div>;
+    return <div className="h-full flex items-center justify-center p-6 bg-slate-50"><div className="text-center"><p className="text-gray-600">{error || '캐릭터 정보를 불러오는 중입니다...'}</p><Button variant="outline" className="mt-4 h-12 rounded-xl" onClick={onBack}>돌아가기</Button></div></div>;
   }
 
   return (
-    <div className="h-full w-full flex flex-col bg-background">
+    <div className="h-full w-full flex flex-col bg-slate-50">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
+      <div className="app-page-header">
         <div className="flex items-center gap-4 mb-4">
-          <button onClick={onBack} className="p-2 -ml-2">
+          <button onClick={onBack} className="app-icon-button -ml-2">
             <ArrowLeft size={24} />
           </button>
           <div className={`w-12 h-12 rounded-full overflow-hidden border-2 ${
@@ -138,8 +157,8 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
             />
           </div>
           <div className="flex-1">
-            <h3>{character.name}</h3>
-            <p className="text-sm text-gray-500">{character.role}</p>
+            <h2 className="app-page-title">{character.name}</h2>
+            <p className="app-page-subtitle">{character.role}</p>
             {isSelfMode && (
               <p className="text-xs text-purple-600 mt-1">✨ 연습 모드</p>
             )}
@@ -217,7 +236,9 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
                 }`}
               >
                 <p className="text-sm">{message.text}</p>
+                {message.relationshipNote && <p className="mt-2 pt-2 border-t border-gray-200/40 text-xs opacity-75">관계 변화 근거: {message.relationshipNote}</p>}
               </div>
+              {message.sender === 'character' && <button onClick={() => void speakText(message.text).catch(() => setError('음성을 재생하지 못했습니다. 기기의 미디어 음량을 확인해 주세요.'))} className="mt-1 p-2 rounded-lg text-gray-500 hover:bg-gray-100" aria-label="캐릭터 대사 듣기"><Volume2 size={16}/></button>}
               
               {message.likabilityChange !== undefined && message.likabilityChange !== 0 && (
                 <div className={`flex items-center gap-1 mt-1 text-xs ${
@@ -261,6 +282,7 @@ export function CharacterChatScreen({ characterId, onBack }: CharacterChatScreen
             onKeyPress={handleKeyPress}
             className="flex-1 h-12 rounded-xl bg-gray-50 border-gray-200"
           />
+          <Button onClick={() => void toggleVoice()} variant="outline" className={`h-12 w-12 rounded-xl p-0 ${isRecording ? 'border-red-500 bg-red-50 text-red-600' : ''}`} aria-label={isRecording ? '음성 인식 중지' : '음성으로 입력'}>{isRecording ? <Square size={17} fill="currentColor"/> : <Mic size={20}/>}</Button>
           <Button
             onClick={handleSend}
             disabled={!inputText.trim()}

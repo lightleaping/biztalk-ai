@@ -69,6 +69,131 @@
   }
 }
 
+/* BizTalk authenticated-page design system: home/profile are the visual source of truth. */
+.app-page-header {
+  flex-shrink: 0;
+  padding: 1.5rem 1.5rem 1rem;
+  background: #fff;
+  border-bottom: 1px solid #eef2f7;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, .05);
+}
+.app-page-header--gradient {
+  color: #fff;
+  border-bottom: 0;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+}
+.app-page-title { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+.app-page-subtitle { margin-top: .375rem; color: #64748b; font-size: .875rem; line-height: 1.4; }
+.app-page-header--gradient .app-page-subtitle { color: rgba(255,255,255,.9); }
+.app-icon-button {
+  display: inline-flex; width: 2.75rem; height: 2.75rem; flex: 0 0 2.75rem;
+  align-items: center; justify-content: center; border-radius: .875rem;
+  background: #eff6ff; color: var(--primary);
+}
+.app-page-header--gradient .app-icon-button { background: rgba(255,255,255,.18); color: #fff; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .ending-page-header { padding: .75rem 1.25rem; }
+  .ending-page-header .app-page-title { font-size: 1.25rem; }
+  .ending-page-header .app-page-subtitle { margin-top: .2rem; font-size: .8125rem; }
+  .ending-page-header > div > div:first-child { width: 2.5rem; height: 2.5rem; border-radius: .75rem; }
+  .ending-result-main { max-width: none; overflow: hidden; padding: .75rem 1.25rem 1rem; }
+  .ending-result-layout { display: grid; height: 100%; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); align-items: stretch; gap: .75rem; }
+  .ending-result-summary { display: flex; min-height: 0; flex-direction: column; justify-content: center; padding: 1.15rem; }
+  .ending-result-summary h3 { margin-top: .5rem; font-size: 1.1rem; line-height: 1.45; }
+  .ending-result-summary p { line-height: 1.45; }
+  .ending-result-summary > p { margin-top: .6rem; font-size: .875rem; }
+  .ending-result-summary > div:last-child { margin-top: .6rem; }
+  .ending-result-side { position: relative; display: flex; min-height: 0; flex-direction: column; }
+  .ending-result-stats { margin-top: 0; gap: .5rem; }
+  .ending-result-stats > div { padding: .55rem .75rem; border-radius: 1rem; }
+  .ending-result-stats svg { margin-bottom: .2rem; width: 1rem; height: 1rem; }
+  .ending-result-stats p { margin-top: 0; font-size: .75rem; line-height: 1.25; }
+  .ending-result-side section { margin-top: .5rem; padding: .45rem .75rem; border-radius: 1rem; }
+  .ending-result-side section button { min-height: 2.5rem; }
+  .ending-result-side section h3 { font-size: .9rem; }
+  .ending-result-side section p { margin-top: .1rem; font-size: .7rem; line-height: 1.25; }
+  .ending-result-side > button { margin-top: .35rem; height: 2.35rem; min-height: 2.35rem; border-radius: .75rem; font-size: .78rem; }
+  .ending-share-message { position: absolute; right: .4rem; bottom: 2.75rem; left: .4rem; z-index: 5; margin: 0; border: 1px solid #dbeafe; border-radius: .75rem; background: rgba(255,255,255,.96); padding: .45rem .65rem; box-shadow: 0 4px 14px rgba(15,23,42,.12); color: #334155; }
+  .ending-review-main { display: flex; max-width: none; align-items: center; overflow: hidden; padding: .75rem 1.25rem; }
+  .ending-review-card { display: grid; width: 100%; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; padding: 1rem; }
+  .ending-review-choice, .ending-review-feedback { display: flex; min-height: 0; flex-direction: column; justify-content: center; }
+  .ending-review-choice > p:last-child, .ending-review-feedback > p { margin-top: .65rem; padding: .8rem; }
+  .relationship-page-header { padding: .7rem 1.25rem; }
+  .relationship-page-header .app-page-title { font-size: 1.2rem; }
+  .relationship-page-header .app-page-subtitle { margin-top: .15rem; font-size: .75rem; }
+  .relationship-page-content { overflow: hidden; padding: .65rem 1.25rem; }
+  .relationship-grid { height: 100%; max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .relationship-grid > .relationship-card:only-child { grid-column: 1 / -1; }
+  .relationship-card { display: grid; min-height: 0; grid-template-columns: minmax(7rem, .7fr) minmax(0, 1.3fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: .85rem; padding: .75rem; }
+  .relationship-person { grid-column: 1; grid-row: 1 / 5; justify-content: center; margin: 0; }
+  .relationship-person img { width: 4.5rem; height: 4.5rem; margin-bottom: .5rem; }
+  .relationship-person h4 { margin: 0; font-size: .9rem; }
+  .relationship-person p { font-size: .75rem; }
+  .relationship-score { grid-column: 2; margin: 0 0 .35rem; }
+  .relationship-score span { font-size: .75rem; }
+  .relationship-level { grid-column: 2; margin: 0 0 .35rem; padding: .25rem .5rem; }
+  .relationship-level p { font-size: .75rem; }
+  .relationship-message { grid-column: 2; min-height: 0; overflow-y: auto; margin: 0 0 .35rem; padding: .45rem .6rem; }
+  .relationship-message p { font-size: .75rem; line-height: 1.45; }
+  .relationship-chat-button { grid-column: 2; min-height: 2.5rem; height: 2.5rem; border-radius: .75rem; }
+  .relationship-chat-button span { font-size: .75rem; }
+  .relationship-footer { padding: .45rem 1.25rem; }
+  .relationship-footer button { min-height: 2.6rem; height: 2.6rem; border-radius: .8rem; }
+  .preparation-page-header { padding: .65rem 1.25rem; }
+  .preparation-page-header .app-page-title { font-size: 1.2rem; }
+  .preparation-page-header .app-page-subtitle { margin-top: .15rem; font-size: .75rem; }
+  .preparation-page-content { max-width: none; padding: .65rem 1.25rem 1rem; }
+  .preparation-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; padding: .9rem; }
+  .preparation-card > :nth-child(-n+4) { grid-column: 1; }
+  .preparation-card > :nth-child(n+5) { grid-column: 2; }
+  .preparation-card > p, .preparation-card > h2 { margin-top: .35rem; }
+}
+.app-page-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1rem 1.5rem 8rem; }
+.app-surface-card { border: 2px solid #f1f5f9; border-radius: 1.5rem; background: #fff; padding: 1.25rem; box-shadow: 0 3px 12px rgba(15,23,42,.04); }
+.app-segment { display: grid; gap: .5rem; padding: .375rem; border-radius: 1rem; background: #f1f5f9; }
+.app-segment-button { min-height: 2.75rem; border-radius: .75rem; padding: 0 .75rem; color: #475569; font-size: .875rem; font-weight: 650; }
+.app-segment-button[aria-selected="true"] { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(52,120,246,.22); }
+.onboarding-content { padding-bottom: max(5rem, env(safe-area-inset-bottom)) !important; }
+.onboarding-icon { margin-bottom: 2.5rem !important; }
+
+/* 짧은 휴대폰에서는 상단부터 자연스럽게 스크롤하고, 충분히 큰 화면에서만
+   로그인 카드를 세로 중앙에 배치한다. 중앙 정렬된 긴 flex 콘텐츠가 위아래로
+   잘리는 브라우저/WebView 동작을 피한다. */
+@media (min-height: 720px) {
+  .login-page-main { justify-content: center; }
+}
+
+@media (max-height: 700px) and (max-width: 480px) {
+  .login-page-main { padding-top: .75rem; padding-bottom: max(.75rem, env(safe-area-inset-bottom)); }
+  .login-page-hero { margin-bottom: .4rem; }
+  .login-page-hero > div { width: 2.5rem; height: 2.5rem; margin-bottom: .25rem; border-radius: .8rem; }
+  .login-page-hero h1 { font-size: 1.25rem; }
+  .login-page-hero p { margin-top: .1rem; font-size: .75rem; line-height: 1rem; }
+  .login-page-card { margin-bottom: .5rem; padding: 0; }
+  .login-page-card .space-y-2 { gap: .3rem; }
+  .login-page-card input, .login-page-card button { height: 2.4rem; min-height: 2.4rem; }
+  .login-page-card label, .login-page-card button { font-size: .8rem; }
+  .login-page-alternatives { gap: .35rem; }
+  .login-page-alternatives > button, .login-page-alternatives > div { height: 2.4rem; min-height: 2.4rem; }
+  .login-page-alternatives button { font-size: .85rem; }
+  .login-page-guest-note { padding: .45rem .7rem; font-size: .7rem; line-height: 1rem; }
+  .login-page-signup { min-height: 2.1rem; margin-top: .25rem; font-size: .78rem; }
+  .login-page-signup button { min-height: 2rem; padding-top: .25rem; padding-bottom: .25rem; }
+  .login-page-server { margin-top: .55rem; padding-top: .55rem; }
+  .login-page-server > button { min-height: 2.25rem; }
+
+  .onboarding-skip { padding-top: max(1rem, env(safe-area-inset-top)); }
+  .onboarding-skip button { min-height: 2.5rem; font-size: .9rem; }
+  .onboarding-content { padding: .25rem 1.25rem max(3.5rem, env(safe-area-inset-bottom)) !important; }
+  .onboarding-content > div:first-child { padding-top: .5rem; padding-bottom: .5rem; }
+  .onboarding-icon { width: 5.5rem; height: 5.5rem; margin-bottom: 1.5rem !important; }
+  .onboarding-icon svg { width: 2.75rem; height: 2.75rem; }
+  .onboarding-title { margin-bottom: .6rem; font-size: 1.5rem; }
+  .onboarding-description { font-size: .95rem; line-height: 1.4rem; }
+  .onboarding-pagination { margin-bottom: 1rem; }
+  .onboarding-next { height: 3rem; font-size: 1rem; }
+}
+
 /* 실제 휴대폰이 세로로 회전된 상태에서도 가로 전용 화면을 잘라내지 않는다. */
 @media (orientation: portrait) and (max-width: 640px) {
   .biztalk-landscape-frame {
@@ -76,6 +201,24 @@
     max-width: 100% !important;
     border-radius: 0 !important;
   }
+  .preparation-page-header { padding: .9rem 1rem .75rem; }
+  .preparation-page-header > div > span { width: 2.5rem; height: 2.5rem; border-radius: .8rem; }
+  .preparation-page-header .app-page-title { font-size: 1.25rem; }
+  .preparation-page-header .app-page-subtitle { margin-top: .15rem; font-size: .75rem; line-height: 1.3; }
+  .preparation-page-content { padding: .7rem 1rem 6.5rem; }
+  .preparation-card { padding: .9rem; border-radius: 1.35rem; }
+  .preparation-card > p:first-child { padding: .35rem .7rem; font-size: .75rem; }
+  .preparation-card > h2 { margin-top: .45rem; font-size: 1.1rem; line-height: 1.4; }
+  .preparation-card > h2 + p { margin-top: .35rem; font-size: .8rem; line-height: 1.45; }
+  .preparation-card > div:nth-of-type(1) { margin-top: .65rem; gap: .4rem; }
+  .preparation-card > div:nth-of-type(1) > div { padding: .6rem; border-radius: .85rem; }
+  .preparation-card > div:nth-of-type(1) b { font-size: .75rem; }
+  .preparation-card > div:nth-of-type(1) span { margin-top: .2rem; font-size: .7rem; line-height: 1.35; }
+  .preparation-card > div:nth-of-type(1) + p { margin-top: .6rem; padding: .6rem .75rem; border-radius: .85rem; font-size: .75rem; line-height: 1.45; }
+  .preparation-card > div[role="status"] { margin-top: .65rem; padding: .7rem; border-radius: .9rem; }
+  .preparation-card > div[role="status"] p { font-size: .75rem; line-height: 1.4; }
+  .preparation-card > div[role="status"] .mt-3 { margin-top: .45rem; }
+  .preparation-card > button, .preparation-card > div:last-child button { height: 2.75rem; min-height: 2.75rem; }
 }
 
 @supports (padding: env(safe-area-inset-bottom)) {
@@ -815,6 +958,10 @@
 
   .mt-4 {
     margin-top: calc(var(--spacing) * 4);
+  }
+
+  .mt-5 {
+    margin-top: calc(var(--spacing) * 5);
   }
 
   .mt-6 {
@@ -2595,7 +2742,18 @@
     padding-top: calc(var(--spacing) * 4);
   }
 
+  /* Keep compact page headers aligned with the home/profile safe spacing. */
+  .pt-5 {
+    padding-top: calc(var(--spacing) * 6);
+  }
+
   .pt-6 {
+    padding-top: calc(var(--spacing) * 6);
+  }
+
+  /* Legacy generated stylesheet compatibility: page headers use the same
+     vertical rhythm as the home/profile header even when pt-10 is present. */
+  .pt-10 {
     padding-top: calc(var(--spacing) * 6);
   }
 
@@ -4056,6 +4214,18 @@
 
 html {
   font-size: var(--font-size);
+}
+
+/* Capacitor WebView의 실제 콘텐츠 영역을 기준으로 높이를 고정한다.
+   100dvh가 시스템 내비게이션 아래까지 계산되는 Android 기기에서
+   고정 하단 내비게이션이 잘리는 문제를 방지한다. */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 @property --tw-translate-x {

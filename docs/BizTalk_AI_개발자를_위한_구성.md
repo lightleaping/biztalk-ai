@@ -299,3 +299,28 @@ cd ..\backend
 - `GET /api/dashboard/overview/{userId}`는 완료 세션 수, 평균 점수, 시간, 연속 학습일, 최근 활동과 서버 프로필을 반환한다.
 - 회귀 검증은 `web/scripts/full-learning-e2e.mjs`로 수행하며 실제 생성→5단계 상호작용→완료→이력·복습·배지·공유→대시보드 일치를 확인한다.
 
+## 19. 2026-12-05 E 드라이브 최종 검증
+
+- 기준 저장소: `E:\BizTalk-integrated`.
+- 프론트: Vite 6.4.6 프로덕션 빌드 성공, npm 취약점 0건.
+- 백엔드: Gradle 테스트 성공, MySQL Flyway V37 적용.
+- Android 빌드 요구사항: Android Studio 내장 JDK 21을 사용한다. 메모리가 부족하면 `-Dorg.gradle.jvmargs=-Xmx512m --max-workers=1`을 사용한다.
+- 기존 `web\android` 생성 디렉터리의 E 드라이브 파일 시스템 오류를 우회하기 위해 현재 검증 APK는 `web\android-rebuilt`에서 생성했다.
+- 검증 APK: `web\android-rebuilt\app\build\outputs\apk\debug\app-debug.apk`.
+- Samsung SM-A826S에 `adb install -r` 성공.
+- 실제 OpenAI 전체 학습 E2E는 5단계 평균 68.4, 이력·배지·복습 2건·커뮤니티 공유·대시보드 일치까지 통과했다.
+- 주제 선택 5단계 평균 77.2, 스토리 5단계 평균 80, 캐릭터 관계 +5/-8 저장, 교차 사용자 소유권 403을 확인했다.
+- 게스트 브라우저 회귀는 깨끗한 저장소에서 온보딩 → 로그인 → 홈 → 즉석 입력 → OpenAI 생성 → 첫 대사까지 통과했다.
+- 선택지 회귀는 실제 버튼 클릭 후 호감도 70→75와 다음 대사 변경을 확인한다. 선택지에는 `data-testid="scenario-choice"`와 한국어 접근성 이름이 있다.
+
+## 20. 커뮤니티 신고
+
+- `V37__create_community_post_reports.sql`이 `community_post_reports`를 만든다.
+- `(post_id, user_id)` 유일 제약으로 같은 사용자의 중복 신고를 막는다.
+- `POST /api/community/posts/{postId}/report`는 로그인 사용자 소유권을 사용하고 내부 예외문을 응답에 노출하지 않는다.
+- 신고는 게시글 삭제가 아니라 운영자 검토 상태 저장이다.
+
+## 21. 최종 실기기 검증 범위
+
+자동화로 대체할 수 없는 마이크 입력, 실제 스피커 출력, 회전 애니메이션, 키보드·안전 영역, 시스템 뒤로가기, Google 계정 선택 UI는 설치된 물리 장치에서 확인한다. 상세 체크리스트는 `모바일_실기기_QA_및_개선사항_2026-12-05.md`를 단일 기준으로 사용한다.
+

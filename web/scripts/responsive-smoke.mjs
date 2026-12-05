@@ -1,5 +1,7 @@
-const endpoint = 'http://127.0.0.1:9223/json/new?http://127.0.0.1:3000/';
-const page = await fetch(endpoint, { method: 'PUT' }).then((response) => response.json());
+const webUrl = process.env.BIZTALK_WEB_URL || 'http://127.0.0.1:3000';
+const pages = await fetch('http://127.0.0.1:9223/json/list').then((response) => response.json());
+const page = pages.find((item) => item.type === 'page' && (item.url.startsWith(webUrl) || item.title?.includes('BizTalk')));
+if (!page) throw new Error('실행 중인 BizTalk 페이지를 찾지 못했습니다.');
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
   socket.addEventListener('open', resolve, { once: true });
@@ -58,4 +60,5 @@ for (const size of sizes) {
 console.log(JSON.stringify(results, null, 2));
 const failures = results.filter((result) => result.horizontalOverflow || result.document.scrollWidth > result.viewport.width);
 if (failures.length) throw new Error(`가로 넘침 발견: ${failures.map((item) => item.name).join(', ')}`);
+await send('Emulation.clearDeviceMetricsOverride');
 socket.close();

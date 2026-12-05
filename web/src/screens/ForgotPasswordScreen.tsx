@@ -53,9 +53,9 @@ export function ForgotPasswordScreen({ onBack, onResetComplete, initialToken = '
   };
 
   return (
-    <div className="h-full w-full flex flex-col bg-background">
+    <div className="h-full w-full flex flex-col bg-slate-50">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
+      <div className="px-6 pt-6 pb-4 bg-white shadow-sm shrink-0">
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="p-2 -ml-2">
             <ArrowLeft size={24} />

@@ -27,11 +27,11 @@ export function ChatWithCharactersScreen({ onBack, onSelectCharacter }: ChatWith
   ), [characters, searchQuery]);
 
   return (
-    <div className="h-full w-full flex flex-col bg-background">
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
+    <div className="h-full w-full flex flex-col bg-slate-50">
+      <div className="app-page-header">
         <div className="flex items-center gap-4 mb-4">
-          <button onClick={onBack} className="p-2 -ml-2"><ArrowLeft size={24} /></button>
-          <div><h2>캐릭터와 대화</h2><p className="text-sm text-gray-500">AI가 캐릭터 설정에 맞춰 응답합니다</p></div>
+          <button onClick={onBack} className="app-icon-button -ml-2"><ArrowLeft size={22} /></button>
+          <div><h2 className="app-page-title">캐릭터와 대화</h2><p className="app-page-subtitle">AI가 캐릭터 설정에 맞춰 응답합니다</p></div>
         </div>
         <div className="relative">
           <Search size={20} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />

@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
-import { Navigation } from '../components/Navigation';
 import { Textarea } from '../components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../components/ui/dialog';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
-import { Settings, Award, BookOpen, TrendingUp, Calendar, Edit, MessageCircle, ChevronRight } from 'lucide-react';
+import { Settings, Award, BookOpen, TrendingUp, Calendar, Edit, MessageCircle, ChevronRight, CircleHelp } from 'lucide-react';
 import { apiClient, type CharacterRecord, type UserStats } from '../lib/api';
 import { characterPortrait } from '../lib/visual-assets';
 
@@ -42,12 +41,13 @@ export function ProfileScreen({ onNavigate, onSettings }: ProfileScreenProps) {
     localStorage.getItem('biztalk_profile_photo') || avatarExamples[0].url
   );
   const [isChoosingAvatar, setIsChoosingAvatar] = useState(false);
+  const completedSessions = userStats?.completedSessions ?? 0;
   const stats = useMemo(() => [
-    { label: '학습 세션', value: String(userStats?.totalSessions || 0), icon: BookOpen },
-    { label: '평균 점수', value: String(Math.round(userStats?.averageScore || 0)), icon: TrendingUp },
+    { label: '완료/전체 세션', value: `${completedSessions}/${userStats?.totalSessions || 0}`, icon: BookOpen },
+    { label: '평균 점수', value: completedSessions > 0 ? `${Math.round(userStats?.averageScore ?? 0)}점` : '—', icon: TrendingUp },
     { label: '배지', value: String(userStats?.badges || 0), icon: Award },
     { label: '연속 학습', value: `${userStats?.currentStreak || 0}일`, icon: Calendar },
-  ], [userStats]);
+  ], [userStats, completedSessions]);
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [tempBio, setTempBio] = useState(userBio);
   const [showExamples, setShowExamples] = useState(false);
@@ -107,7 +107,7 @@ export function ProfileScreen({ onNavigate, onSettings }: ProfileScreenProps) {
   };
 
   return (
-    <div className="h-full flex flex-col bg-background">
+    <div className="h-full flex flex-col bg-slate-50">
       {/* Header with Profile Photo */}
       <div className="px-6 pt-6 pb-6 bg-gradient-to-br from-primary to-accent text-white">
         <div className="flex items-start justify-between mb-6">
@@ -201,6 +201,16 @@ export function ProfileScreen({ onNavigate, onSettings }: ProfileScreenProps) {
         <Card className="p-6 rounded-3xl border-2 border-gray-100 mb-4">
           <h3 className="mb-4">바로가기</h3>
           <div className="space-y-2">
+            <button
+              onClick={() => onNavigate('help')}
+              className="w-full flex items-center justify-between p-4 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors"
+            >
+              <div className="flex items-center gap-3">
+                <CircleHelp size={24} className="text-primary" />
+                <div className="text-left"><span className="block text-sm font-semibold">도움말·사용법</span><span className="block mt-0.5 text-xs text-slate-500">기능 차이와 추천 이용 순서</span></div>
+              </div>
+              <ChevronRight size={20} className="text-gray-400" />
+            </button>
             <button
               onClick={() => onNavigate('characters')}
               className="w-full flex items-center justify-between p-4 bg-gray-50 hover:bg-gray-100 rounded-xl transition-colors"
@@ -321,8 +331,6 @@ export function ProfileScreen({ onNavigate, onSettings }: ProfileScreenProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Bottom Navigation */}
-      <Navigation currentScreen="profile" onNavigate={onNavigate} />
     </div>
   );
 }

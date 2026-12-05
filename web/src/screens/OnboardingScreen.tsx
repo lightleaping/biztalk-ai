@@ -52,32 +52,35 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
   const Icon = slide.icon;
 
   return (
-    <div className="h-full flex flex-col bg-white">
+    <div className="h-full min-h-0 flex flex-col bg-white overflow-y-auto overflow-x-hidden">
       {/* Skip button */}
-      <div className="px-6 pt-4 flex justify-end">
+      <div className="onboarding-skip px-5 pt-[max(1.25rem,env(safe-area-inset-top))] flex justify-end shrink-0">
         <button
           onClick={handleSkip}
-          className="text-gray-500 px-4 py-2"
+          className="min-h-11 rounded-xl px-4 py-2 text-base font-medium text-gray-600"
         >
           건너뛰기
         </button>
       </div>
 
       {/* Content */}
-      <div className="flex-1 flex flex-col items-center justify-center px-8 pb-8">
-        {/* Icon with gradient background */}
-        <div className={`w-32 h-32 rounded-full bg-gradient-to-br ${slide.gradient} flex items-center justify-center mb-12 shadow-lg`}>
-          <Icon size={64} className="text-white" strokeWidth={1.5} />
+      <div className="onboarding-content flex-1 min-h-0 flex flex-col justify-between px-6 pt-4 pb-[max(5rem,env(safe-area-inset-bottom))] max-w-md w-full mx-auto">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-center py-6">
+          {/* Icon with gradient background */}
+          <div className={`onboarding-icon w-32 h-32 rounded-full bg-gradient-to-br ${slide.gradient} flex items-center justify-center mb-14 shadow-lg`}>
+            <Icon size={64} className="text-white" strokeWidth={1.5} />
+          </div>
+
+          {/* Title and description */}
+          <h1 className="onboarding-title text-3xl font-semibold leading-tight text-center mb-4">{slide.title}</h1>
+          <p className="onboarding-description text-lg leading-7 text-center text-gray-600 max-w-sm">
+            {slide.description}
+          </p>
         </div>
 
-        {/* Title and description */}
-        <h1 className="text-center mb-4">{slide.title}</h1>
-        <p className="text-center text-gray-600 mb-12">
-          {slide.description}
-        </p>
-
-        {/* Pagination dots */}
-        <div className="flex gap-2 mb-12">
+        <div className="shrink-0">
+          {/* Pagination dots */}
+          <div className="onboarding-pagination flex justify-center gap-2 mb-8">
           {slides.map((_, index) => (
             <div
               key={index}
@@ -88,16 +91,17 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
               }`}
             />
           ))}
-        </div>
+          </div>
 
-        {/* CTA Button */}
-        <Button
-          onClick={handleNext}
-          className="w-full h-14 rounded-xl bg-primary hover:bg-primary/90"
-        >
-          {currentSlide === slides.length - 1 ? '연습 시작' : '다음'}
-          <ChevronRight className="ml-2" size={20} />
-        </Button>
+          {/* CTA Button */}
+          <Button
+            onClick={handleNext}
+            className="onboarding-next w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-lg font-semibold"
+          >
+            {currentSlide === slides.length - 1 ? '연습 시작' : '다음'}
+            <ChevronRight className="ml-2" size={22} />
+          </Button>
+        </div>
       </div>
     </div>
   );

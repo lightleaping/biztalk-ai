@@ -27,7 +27,7 @@ export function StageSaveScreen({
   const remainingStages = totalStages - currentStage;
 
   return (
-    <div className="w-full h-full overflow-y-auto bg-background flex items-center justify-center p-4 sm:p-6">
+    <div className="w-full h-full overflow-y-auto bg-slate-50 flex items-center justify-center p-4 sm:p-6">
       <div className="max-w-3xl w-full">
         <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-200">
           <div className="flex items-start gap-6">

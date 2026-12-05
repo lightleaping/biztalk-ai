@@ -39,7 +39,19 @@ export function ProfileSetupScreen({ onComplete }: ProfileSetupScreenProps) {
     setSaving(true); setError('');
     const levelNumber = Math.max(1, levelOptions.findIndex((item) => item === level) + 1);
     try {
-      const result = await apiClient.savePersonalizedProfile({ userId, level: levelNumber, bio, preferredDifficulty: level.split(' - ')[1]?.toLowerCase() || 'intermediate', businessRole: role, learningGoals: [goal], interests, learningStyle: userInput, characterPreferences: { output: characterOutput, voiceEnabled }, scenarioPreferences: { input: userInput }, nativeLanguage: 'ko' });
+      const result = await apiClient.savePersonalizedProfile({
+        userId,
+        level: levelNumber,
+        bio,
+        preferredDifficulty: level.split(' - ')[1]?.toLowerCase() || 'intermediate',
+        businessRole: role,
+        learningGoals: [goal],
+        interests,
+        learningStyle: userInput === 'voice' ? 'auditory' : userInput === 'text' ? 'visual' : 'mixed',
+        characterPreferences: { outputMode: characterOutput === 'voice' ? 1 : 0, voiceEnabled: voiceEnabled ? 1 : 0 },
+        scenarioPreferences: { inputMode: userInput === 'voice' ? 2 : userInput === 'text' ? 1 : 0 },
+        nativeLanguage: 'ko'
+      });
       if (!result.data) throw new Error(result.error || '프로필 저장에 실패했습니다.');
       const accountResult = await apiClient.updateMyProfile({ displayName: name.trim(), avatarUrl: avatar, bio });
       if (!accountResult.data) throw new Error(accountResult.error || '계정 프로필 저장에 실패했습니다.');

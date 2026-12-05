@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { ArrowLeft, Zap, BookOpen, Gamepad2, Mic, Type } from 'lucide-react';
+import { Zap, BookOpen, Gamepad2, Mic, Square, CircleHelp, Sparkles } from 'lucide-react';
 import { apiClient } from '../lib/api';
 import type { PersonalizedScenario } from '../lib/api';
 import { speechController } from '../lib/speech-toggle';
@@ -11,6 +11,10 @@ interface ScenarioSelectionScreenProps {
   onBack: () => void;
   onStartConversation: (mode: 'instant' | 'fixed' | 'game', scenario?: PersonalizedScenario, sessionId?: string) => void;
   initialTopic?: string;
+  initialMode?: 'instant' | 'fixed' | 'game';
+  onHelp?: () => void;
+  guestMode?: boolean;
+  onGuestRestricted?: () => void;
 }
 
 const scenarioCatalog = [
@@ -82,8 +86,8 @@ const scenarioKoreanTitles = [
 ];
 const difficultyLabel = (difficulty: string) => difficulty === 'Beginner' ? '초급' : difficulty === 'Advanced' ? '고급' : '중급';
 
-export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTopic = '' }: ScenarioSelectionScreenProps) {
-  const [selectedMode, setSelectedMode] = useState('instant');
+export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTopic = '', initialMode = 'instant', onHelp, guestMode = false, onGuestRestricted }: ScenarioSelectionScreenProps) {
+  const [selectedMode, setSelectedMode] = useState(initialMode);
   const [topic, setTopic] = useState(initialTopic);
   const [isRecordingTopic, setIsRecordingTopic] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -91,10 +95,38 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
   const [catalogError, setCatalogError] = useState('');
   const [instantError, setInstantError] = useState('');
   const [gameError, setGameError] = useState('');
+  const [generationSeconds, setGenerationSeconds] = useState(0);
+  const [preparedScenario, setPreparedScenario] = useState<{ mode: 'instant' | 'fixed' | 'game'; scenario: PersonalizedScenario; sessionId: string } | null>(null);
+  const [preparationActive, setPreparationActive] = useState(false);
+  const [pendingCatalogScenario, setPendingCatalogScenario] = useState<(typeof scenarioCatalog)[number] | null>(null);
+  const generationToken = useRef(0);
+  const isPreparing = isGenerating || generatingScenarioId !== null;
+
+  useEffect(() => setSelectedMode(initialMode), [initialMode]);
+
+  useEffect(() => {
+    if (!isPreparing) return;
+    const timer = window.setInterval(() => setGenerationSeconds(value => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [isPreparing]);
+
+  const cancelGeneration = () => {
+    generationToken.current += 1;
+    setIsGenerating(false);
+    setGeneratingScenarioId(null);
+    setPreparedScenario(null);
+    setGenerationSeconds(0);
+    setPreparationActive(false);
+  };
 
   const handleStartCatalogScenario = async (scenario: typeof scenarioCatalog[number]) => {
     if (generatingScenarioId !== null) return;
+    setGenerationSeconds(0);
+    setPreparedScenario(null);
+    setPreparationActive(true);
+    setPendingCatalogScenario(scenario);
     setGeneratingScenarioId(scenario.id);
+    const token = ++generationToken.current;
     setCatalogError('');
     const userId = Number(localStorage.getItem('userId') || '0');
     if (!userId) { setCatalogError('로그인 정보가 없습니다. 다시 로그인해 주세요.'); setGeneratingScenarioId(null); return; }
@@ -107,35 +139,47 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
         difficulty,
         duration: 10,
       });
+      if (token !== generationToken.current) return;
       if (result.success && result.data?.scenario && result.data.sessionId) {
-        onStartConversation('fixed', result.data.scenario, result.data.sessionId);
+        setPreparedScenario({ mode: 'fixed', scenario: result.data.scenario, sessionId: result.data.sessionId });
       } else {
         setCatalogError(result.error || '시나리오를 시작하지 못했습니다. 백엔드 연결을 확인해주세요.');
       }
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : '시나리오 생성 중 오류가 발생했습니다.');
     } finally {
-      setGeneratingScenarioId(null);
+      if (token === generationToken.current) setGeneratingScenarioId(null);
     }
   };
 
   const handleStartGameScenario = async () => {
+    setGenerationSeconds(0);
+    setPreparedScenario(null);
+    setPreparationActive(true);
+    setPendingCatalogScenario(null);
     setIsGenerating(true);
+    const token = ++generationToken.current;
     setGameError('');
     const userId = Number(localStorage.getItem('userId') || '0');
     if (!userId) { setGameError('로그인 정보가 없습니다. 다시 로그인해 주세요.'); setIsGenerating(false); return; }
     try {
       const result = await apiClient.generateGameStages({ userId, completedStages: 0, currentProgress: 0, stageCount: 5 });
-      if (result.success && result.data?.scenario && result.data.sessionId) onStartConversation('game', result.data.scenario, result.data.sessionId);
+      if (token !== generationToken.current) return;
+      if (result.success && result.data?.scenario && result.data.sessionId) setPreparedScenario({ mode: 'game', scenario: result.data.scenario, sessionId: result.data.sessionId });
       else setGameError(result.error || '게임 시나리오를 생성하지 못했습니다.');
     } catch (error) {
       setGameError(error instanceof Error ? error.message : '게임 시나리오 생성 중 오류가 발생했습니다.');
-    } finally { setIsGenerating(false); }
+    } finally { if (token === generationToken.current) setIsGenerating(false); }
   };
 
   // 즉석 시나리오 시작
   const handleStartInstantScenario = async () => {
+    setGenerationSeconds(0);
+    setPreparedScenario(null);
+    setPreparationActive(true);
+    setPendingCatalogScenario(null);
     setIsGenerating(true);
+    const token = ++generationToken.current;
     setInstantError('');
     const userId = Number(localStorage.getItem('userId') || '0');
     if (!userId) { setInstantError('로그인 정보가 없습니다. 다시 로그인해 주세요.'); setIsGenerating(false); return; }
@@ -150,6 +194,7 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
         difficulty: preferredDifficulty,
         duration: 10
       });
+      if (token !== generationToken.current) return;
 
       if (result.success && result.data?.scenario) {
         const scenario = result.data.scenario;
@@ -157,8 +202,7 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
         const sessionId = result.data.sessionId;
         
         if (sessionId) {
-          // ConversationScreen으로 이동 (시나리오 & 세션 ID 전달)
-          onStartConversation('instant', scenario, sessionId);
+          setPreparedScenario({ mode: 'instant', scenario, sessionId });
         } else {
           setInstantError('세션 ID를 받지 못했습니다. 다시 생성해 주세요.');
         }
@@ -169,9 +213,57 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
       console.error('❌ 즉석 시나리오 생성 오류:', error);
       setInstantError('시나리오 생성 중 오류가 발생했습니다.');
     } finally {
-      setIsGenerating(false);
+      if (token === generationToken.current) setIsGenerating(false);
     }
   };
+
+  const formattedGenerationTime = `${Math.floor(generationSeconds / 60)}:${String(generationSeconds % 60).padStart(2, '0')}`;
+  const preparationError = selectedMode === 'instant' ? instantError : selectedMode === 'game' ? gameError : catalogError;
+  const retryPreparation = () => {
+    if (selectedMode === 'instant') void handleStartInstantScenario();
+    else if (selectedMode === 'game') void handleStartGameScenario();
+    else if (pendingCatalogScenario) void handleStartCatalogScenario(pendingCatalogScenario);
+  };
+
+  if (preparationActive) {
+    return (
+      <div className="flex h-full min-h-0 flex-col bg-slate-50">
+        <header className="app-page-header app-page-header--gradient preparation-page-header">
+          <div className="mx-auto flex max-w-2xl items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/20"><Sparkles size={22}/></span><div className="min-w-0"><h2 className="app-page-title text-white">시나리오 준비</h2><p className="app-page-subtitle">선택 기준을 확인하고 준비가 끝나면 바로 시작해요.</p></div></div>
+        </header>
+        <main className="app-page-content preparation-page-content mx-auto w-full max-w-2xl">
+          <section className="app-surface-card preparation-card w-full">
+            <p className="inline-flex rounded-full bg-blue-50 px-3 py-1.5 text-sm font-semibold text-primary">선택 전에 확인하세요</p>
+            <h2 className="mt-1 text-xl font-bold leading-7 text-slate-900">가장 친절해 보이는 문장이 항상 정답은 아니에요</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">상대의 정확한 요청과 현재 업무 목표를 읽고 네 가지 기준을 함께 판단해 보세요.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+              <div className="rounded-2xl bg-blue-50 p-3"><b className="block text-primary">상황·맥락</b><span className="mt-1 block text-slate-600">현재 질문에 정확히 답하는가</span></div>
+              <div className="rounded-2xl bg-emerald-50 p-3"><b className="block text-emerald-700">영어 문법</b><span className="mt-1 block text-slate-600">시제·조동사·전치사가 맞는가</span></div>
+              <div className="rounded-2xl bg-violet-50 p-3"><b className="block text-violet-700">어조·관계</b><span className="mt-1 block text-slate-600">상대와 상황에 맞는 격식인가</span></div>
+              <div className="rounded-2xl bg-amber-50 p-3"><b className="block text-amber-700">업무 목적</b><span className="mt-1 block text-slate-600">다음 행동과 합의로 이어지는가</span></div>
+            </div>
+            <p className="mt-3 rounded-2xl bg-slate-100 px-4 py-3 text-sm leading-6 text-slate-700">세 문장 모두 그럴듯할 수 있습니다. 결과 근거와 더 좋은 표현은 시나리오 완료 후 한 번에 확인합니다.</p>
+
+            <div className={`mt-5 rounded-2xl border p-4 ${preparedScenario ? 'border-emerald-200 bg-emerald-50' : preparationError && !isPreparing ? 'border-red-200 bg-red-50' : 'border-blue-100 bg-blue-50'}`} role="status">
+              {preparedScenario ? <>
+                <p className="font-bold text-emerald-800">시나리오 준비 완료</p>
+                <p className="mt-1 text-sm leading-6 text-emerald-700">{generationSeconds}초 동안 인물·상황·선택지와 평가 기준을 구성했습니다.</p>
+              </> : preparationError && !isPreparing ? <>
+                <p className="font-bold text-red-800">시나리오 준비가 조금 지연되고 있어요</p>
+                <p className="mt-1 text-sm leading-6 text-red-700">입력한 주제는 그대로 보관했습니다. 잠시 후 다시 준비해 주세요.</p>
+              </> : <>
+                <div className="flex items-center justify-between gap-3"><p className="font-bold text-slate-900">AI가 시나리오를 준비하고 있어요</p><span className="rounded-full bg-white px-3 py-1 font-mono text-sm font-semibold text-primary">{formattedGenerationTime}</span></div>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-white"><div className="h-full w-1/2 animate-pulse rounded-full bg-primary" /></div>
+                <p className="mt-3 text-sm leading-6 text-slate-600">보통 1~3분 정도 걸립니다. 응답 형식을 다시 확인해야 하면 조금 더 걸릴 수 있어요.</p>
+              </>}
+            </div>
+
+            {preparedScenario ? <Button type="button" onClick={() => onStartConversation(preparedScenario.mode, preparedScenario.scenario, preparedScenario.sessionId)} className="mt-4 h-14 w-full rounded-2xl text-base font-semibold shadow-sm">시나리오 시작</Button> : preparationError && !isPreparing ? <div className="mt-4 grid grid-cols-2 gap-3"><Button type="button" variant="outline" onClick={cancelGeneration} className="h-12 rounded-2xl text-sm font-semibold">방식 선택으로</Button><Button type="button" onClick={retryPreparation} className="h-12 rounded-2xl text-sm font-semibold">다시 준비하기</Button></div> : <Button type="button" variant="ghost" onClick={cancelGeneration} className="mt-3 h-12 w-full rounded-2xl text-sm font-semibold text-slate-600">준비 취소</Button>}
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   // 음성 주제 입력 핸들러
   const handleVoiceTopicInput = async () => {
@@ -193,9 +285,9 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
           (text) => {
             console.log('📝 주제 음성 인식 결과:', text);
             setTopic(text);
-            setIsRecordingTopic(false);
           },
-          'ko-KR'
+          'ko-KR',
+          () => setIsRecordingTopic(false)
         );
         console.log('✅ 음성 인식 시작 완료');
       } catch (error) {
@@ -209,86 +301,93 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
   };
 
   return (
-    <div className="h-full flex flex-col bg-background">
+    <div
+      className="h-full min-h-0 overflow-y-auto overscroll-contain bg-slate-50"
+      style={{ paddingBottom: '10rem' }}
+    >
       {/* Header */}
-      <div className="px-4 sm:px-6 pt-5 pb-4 bg-white border-b border-gray-200">
-        <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 -ml-2">
-            <ArrowLeft size={24} />
-          </button>
-          <h2 className="text-2xl font-semibold leading-tight tracking-tight">연습 방식 선택</h2>
+      <div className="app-page-header">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="app-page-title">연습 방식 선택</h2>
+            <p className="app-page-subtitle">목표에 맞는 방식으로 연습해요.</p>
+          </div>
+          <button onClick={onHelp} className="app-icon-button" aria-label="연습 방식 도움말"><CircleHelp size={20}/></button>
         </div>
       </div>
 
       {/* Mode Selection */}
-      <Tabs value={selectedMode} onValueChange={setSelectedMode} className="flex-1 flex flex-col">
-        <TabsList className="w-auto h-14 grid grid-cols-3 p-1 bg-gray-100 mx-4 sm:mx-6 mt-4 rounded-xl">
-          <TabsTrigger value="instant" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+      <Tabs value={selectedMode} onValueChange={(mode) => {
+        if (guestMode && mode !== 'instant') {
+          onGuestRestricted?.();
+          return;
+        }
+        setSelectedMode(mode);
+      }} className="flex flex-col">
+        <TabsList className="w-auto h-auto grid grid-cols-3 gap-2 p-1.5 bg-white mx-6 mt-5 rounded-2xl border-2 border-slate-100 shadow-sm shrink-0">
+          <TabsTrigger value="instant" style={selectedMode === 'instant' ? { backgroundColor: '#3478f6', color: '#fff' } : { backgroundColor: '#f8fafc', color: '#475569' }} className="min-h-12 rounded-xl px-2 text-sm leading-5 font-semibold transition-all">
             <Zap size={18} className="mr-1.5 shrink-0" />
             즉석
           </TabsTrigger>
-          <TabsTrigger value="fixed" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+          <TabsTrigger value="fixed" style={selectedMode === 'fixed' ? { backgroundColor: '#3478f6', color: '#fff' } : { backgroundColor: '#f8fafc', color: '#475569' }} className="min-h-12 rounded-xl px-2 text-sm leading-5 font-semibold transition-all">
             <BookOpen size={18} className="mr-1.5 shrink-0" />
             주제 선택
           </TabsTrigger>
-          <TabsTrigger value="game" className="h-12 rounded-lg text-base font-semibold data-[state=active]:bg-white">
+          <TabsTrigger value="game" style={selectedMode === 'game' ? { backgroundColor: '#3478f6', color: '#fff' } : { backgroundColor: '#f8fafc', color: '#475569' }} className="min-h-12 rounded-xl px-2 text-sm leading-5 font-semibold transition-all">
             <Gamepad2 size={18} className="mr-1.5 shrink-0" />
             스토리
           </TabsTrigger>
         </TabsList>
 
+        <div className="mx-6 mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+          {selectedMode === 'instant' && <><p className="text-sm font-semibold text-primary">프로필 맞춤 연습</p><p className="mt-1 text-sm leading-5 text-slate-600">내 직무·업종·영어 수준·약점을 반영해 상황과 난이도를 구성합니다.</p></>}
+          {selectedMode === 'fixed' && <><p className="text-sm font-semibold text-primary">선택한 주제 집중 연습</p><p className="mt-1 text-sm leading-5 text-slate-600">모든 학습자가 같은 주제와 평가 기준으로 연습하고, 대화가 벗어나면 주제로 돌아옵니다.</p></>}
+          {selectedMode === 'game' && <><p className="text-sm font-semibold text-orange-600">선택이 이어지는 공통 스토리</p><p className="mt-1 text-sm leading-5 text-slate-600">공통 직장 세계관에서 선택·점수·호감도가 다음 단계와 엔딩에 반영됩니다.</p></>}
+        </div>
+
         {/* Instant Scenario */}
-        <TabsContent value="instant" className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 mt-0">
-          <Card className="p-5 sm:p-6 rounded-3xl border-2 border-gray-100 mb-4">
-            <h3 className="mb-2 text-xl font-semibold leading-snug">원하는 주제로 시작</h3>
-            <p className="text-base leading-7 text-gray-700 mb-5">연습할 업무 상황을 직접 입력하거나, 마이크로 말씀해 주세요.</p>
+        <TabsContent value="instant" className="px-6 pt-5 pb-4 mt-0">
+          <Card className="overflow-hidden rounded-3xl border-0 bg-gradient-to-br from-primary to-accent p-1 shadow-lg mb-4">
+            <div className="px-5 pt-5 pb-4 text-white"><div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20"><Zap size={24}/></span><div><h3 className="text-xl font-semibold leading-snug text-white">원하는 주제로 시작</h3><p className="mt-1 text-sm leading-6 text-white/90">업무 상황을 입력하거나 마이크로 말씀해 주세요.</p></div></div></div>
+            <div className="rounded-[1.35rem] bg-white p-5">
             
-            <div className="space-y-3">
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="예: 프로젝트 일정 협의"
+            <div>
+              <label htmlFor="instant-topic" className="block text-sm font-semibold text-gray-800 mb-2">업무 상황</label>
+              <div className={`overflow-hidden rounded-2xl border-2 bg-white transition-colors ${isRecordingTopic ? 'border-red-400 ring-4 ring-red-100' : 'border-gray-300 focus-within:border-primary'}`}>
+                <textarea
+                  id="instant-topic"
+                  placeholder="예: 프로젝트 일정이 늦어져 고객에게 대안을 설명하는 상황"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="w-full min-h-14 pl-4 pr-12 rounded-xl bg-gray-50 border-2 border-gray-300 focus:border-primary outline-none text-base leading-6 placeholder:text-gray-500"
+                  className="block w-full min-h-32 resize-none bg-transparent px-4 py-4 text-base leading-7 outline-none placeholder:text-gray-500"
                 />
-                <button className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-primary">
-                  <Type size={20} />
-                </button>
-              </div>
-              
-              <div className="relative">
-                <button 
-                  onClick={handleVoiceTopicInput}
-                  className={`w-full min-h-16 pl-4 pr-14 py-2 rounded-xl border-2 transition-colors flex items-center text-left text-base leading-6 font-medium ${
-                    isRecordingTopic 
-                      ? 'bg-red-50 border-red-400 text-red-600' 
-                      : 'bg-gray-50 border-gray-200 hover:border-primary text-gray-600'
-                  }`}
-                  disabled={isGenerating}
-                >
-                  {isRecordingTopic ? '듣고 있습니다. 누르면 중지됩니다.' : '마이크로 업무 상황 말하기'}
-                </button>
-                <button 
-                  onClick={handleVoiceTopicInput}
-                  className={`absolute right-3 top-1/2 -translate-y-1/2 p-2 ${
-                    isRecordingTopic ? 'text-red-500' : 'text-primary'
-                  }`}
-                  disabled={isGenerating}
-                >
-                  <Mic size={20} />
-                </button>
+                <div className="flex items-center gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
+                  <p className={`min-w-0 flex-1 text-sm leading-5 ${isRecordingTopic ? 'font-medium text-red-600' : 'text-gray-600'}`}>
+                    {isRecordingTopic ? '듣고 있습니다. 다시 누르면 인식을 중지합니다.' : '마이크 버튼을 눌러 주제를 말할 수 있어요.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleVoiceTopicInput}
+                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-sm transition-colors ${isRecordingTopic ? 'bg-red-500 hover:bg-red-600' : 'bg-primary hover:bg-primary/90'}`}
+                    disabled={isGenerating}
+                    aria-label={isRecordingTopic ? '음성 인식 중지' : '음성으로 주제 입력'}
+                    title={isRecordingTopic ? '음성 인식 중지' : '음성으로 주제 입력'}
+                  >
+                    {isRecordingTopic ? <Square size={18} fill="currentColor" /> : <Mic size={21} />}
+                  </button>
+                </div>
               </div>
             </div>
 
             <Button
               onClick={handleStartInstantScenario}
               disabled={isGenerating}
-              className="w-full min-h-14 rounded-xl bg-primary hover:bg-primary/90 mt-6 text-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-14 rounded-xl bg-primary hover:bg-primary/90 mt-6 text-lg font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isGenerating ? '시나리오 생성 중...' : '대화 시작'}
             </Button>
             {instantError && <p className="mt-4 p-4 rounded-xl border border-red-200 bg-red-50 text-base leading-6 font-medium text-red-800" role="alert">{instantError}</p>}
+            </div>
           </Card>
 
           <div className="mb-2">
@@ -317,13 +416,14 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
         </TabsContent>
 
         {/* Fixed Scenarios */}
-        <TabsContent value="fixed" className="flex-1 px-6 py-4 mt-0 overflow-hidden">
-          <div className="h-full overflow-y-auto grid gap-3 pb-4">
+        <TabsContent value="fixed" className="px-6 pt-4 pb-4 mt-0">
+          <div className="grid gap-3">
             {catalogError && <p className="text-sm text-red-600 px-1" role="alert">{catalogError}</p>}
+            {generatingScenarioId !== null && <div className="rounded-xl bg-blue-50 p-3 text-center" role="status"><p className="text-sm text-blue-900">선택한 주제를 구성하는 중 · {generationSeconds}초</p><button type="button" onClick={cancelGeneration} className="mt-1 min-h-11 px-4 text-sm font-semibold text-red-600">생성 취소</button></div>}
             {scenarioCatalog.map((scenario) => (
               <Card
                 key={scenario.id}
-                className="p-5 rounded-2xl border-2 border-gray-100 hover:border-primary transition-all cursor-pointer"
+                className="p-5 rounded-3xl border-2 border-gray-100 bg-white shadow-sm hover:border-primary transition-all cursor-pointer"
                 onClick={() => void handleStartCatalogScenario(scenario)}
                 aria-busy={generatingScenarioId === scenario.id}
               >
@@ -346,8 +446,8 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
         </TabsContent>
 
         {/* Game Mode */}
-        <TabsContent value="game" className="flex-1 px-6 py-4 mt-0 overflow-hidden">
-          <div className="h-full overflow-y-auto pb-4">
+        <TabsContent value="game" className="px-6 pt-4 pb-4 mt-0">
+          <div>
           <Card className="p-6 rounded-3xl bg-gradient-to-br from-orange-50 to-pink-50 border-2 border-orange-200 mb-4">
             <div className="flex items-center gap-4 mb-4">
               <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 flex items-center justify-center text-3xl shadow-lg">
@@ -367,6 +467,7 @@ export function ScenarioSelectionScreen({ onBack, onStartConversation, initialTo
           <Button onClick={handleStartGameScenario} disabled={isGenerating} className="w-full h-14 rounded-xl bg-gradient-to-r from-orange-500 to-pink-500 text-white">
             {isGenerating ? 'AI가 스토리를 생성하는 중...' : '새 커리어 스토리 생성'}
           </Button>
+          {isGenerating && <div className="mt-3 rounded-xl bg-white p-3 text-center" role="status"><p className="text-sm text-gray-800">5단계 이야기와 분기를 만드는 중 · {generationSeconds}초</p><button type="button" onClick={cancelGeneration} className="mt-1 min-h-11 px-4 text-sm font-semibold text-red-600">생성 취소</button></div>}
           {gameError && <p className="mt-3 text-sm text-red-600">{gameError}</p>}
           </div>
         </TabsContent>

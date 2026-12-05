@@ -12,7 +12,7 @@
 
 #### 방법 1: 시스템 환경변수 설정 (Windows)
 ```cmd
-set OPENAI_API_KEY=sk-your-actual-openai-api-key-here
+set OPENAI_API_KEY=<your-openai-api-key>
 set AZURE_SPEECH_KEY=your-actual-azure-speech-key-here
 set AZURE_SPEECH_REGION=eastus
 set DATABASE_PASSWORD=your-mysql-password
@@ -21,7 +21,7 @@ set DATABASE_PASSWORD=your-mysql-password
 #### 방법 2: IDE에서 환경변수 설정 (IntelliJ IDEA)
 1. Run Configuration 열기
 2. Environment Variables 섹션에서:
-   - `OPENAI_API_KEY` = `sk-your-actual-openai-api-key-here`
+   - `OPENAI_API_KEY` = `<your-openai-api-key>`
    - `AZURE_SPEECH_KEY` = `your-actual-azure-speech-key-here`
    - `AZURE_SPEECH_REGION` = `eastus`
    - `DATABASE_PASSWORD` = `your-mysql-password`
@@ -29,7 +29,7 @@ set DATABASE_PASSWORD=your-mysql-password
 #### 방법 3: application.yml 직접 수정
 ```yaml
 # OpenAI API 설정
-openai.api.key=sk-your-actual-openai-api-key-here
+openai.api.key=<your-openai-api-key>
 openai.api.base-url=https://api.openai.com/v1
 
 # Azure Speech Service 설정

@@ -29,16 +29,16 @@ export function CharactersScreen({ onBack }: CharactersScreenProps) {
     description: character.background || '',
   }));
   return (
-    <div className="h-full flex flex-col bg-background">
+    <div className="h-full flex flex-col bg-slate-50">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
-        <div className="flex items-center gap-4 mb-4">
-          <button onClick={onBack} className="p-2 -ml-2">
-            <ArrowLeft size={24} />
+      <div className="app-page-header">
+        <div className="flex items-center gap-3">
+          <button onClick={onBack} className="app-icon-button -ml-2">
+            <ArrowLeft size={22} />
           </button>
-          <h2>캐릭터</h2>
+          <h2 className="app-page-title">캐릭터</h2>
         </div>
-        <p className="text-sm text-gray-600">
+        <p className="app-page-subtitle">
           다양한 직무의 캐릭터와 영어로 대화하며 업무 커뮤니케이션을 연습해요
         </p>
       </div>

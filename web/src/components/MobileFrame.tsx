@@ -9,7 +9,7 @@ export function MobileFrame({ children }: MobileFrameProps) {
   const isNative = Capacitor.isNativePlatform();
 
   return (
-    <div className={`flex items-center justify-center h-[100dvh] min-h-0 ${isNative ? 'bg-white' : 'bg-gray-900 p-0 sm:p-4'}`}>
+    <div className={`flex items-center justify-center min-h-0 ${isNative ? 'h-full bg-white' : 'h-[100dvh] bg-gray-900 p-0 sm:p-4'}`}>
       <div
         className={`relative w-full bg-white overflow-hidden ${isNative ? 'h-full max-w-none' : 'max-w-[393px] sm:rounded-[40px] shadow-2xl'}`}
         style={isNative ? undefined : { height: 'min(851px, 100dvh)' }}
@@ -27,7 +27,7 @@ export function MobileFrame({ children }: MobileFrameProps) {
         </div>}
         
         {/* Content */}
-        <div className={`h-full overflow-y-auto overflow-x-hidden overscroll-contain ${isNative ? '' : 'pt-11'}`}>
+        <div className={`h-full overflow-x-hidden overscroll-contain ${isNative ? 'overflow-hidden' : 'overflow-y-auto pt-11'}`}>
           {children}
         </div>
       </div>

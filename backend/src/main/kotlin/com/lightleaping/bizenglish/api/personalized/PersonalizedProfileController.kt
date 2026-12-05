@@ -20,15 +20,22 @@ class PersonalizedProfileController(
                 existingProfile.copy(
                     level = request.level ?: existingProfile.level,
                     bio = request.bio ?: existingProfile.bio,
+                    learningGoals = request.learningGoals ?: existingProfile.learningGoals,
+                    weakAreas = request.weakAreas ?: existingProfile.weakAreas,
+                    strongAreas = request.strongAreas ?: existingProfile.strongAreas,
                     learningStyle = request.learningStyle ?: existingProfile.learningStyle,
                     preferredDifficulty = request.preferredDifficulty ?: existingProfile.preferredDifficulty,
                     businessRole = request.businessRole ?: existingProfile.businessRole,
                     industry = request.industry ?: existingProfile.industry,
                     workExperience = request.workExperience ?: existingProfile.workExperience,
                     nativeLanguage = request.nativeLanguage ?: existingProfile.nativeLanguage,
+                    interests = request.interests ?: existingProfile.interests,
+                    characterPreferences = request.characterPreferences ?: existingProfile.characterPreferences,
+                    scenarioPreferences = request.scenarioPreferences ?: existingProfile.scenarioPreferences,
                     studyTime = request.studyTime ?: existingProfile.studyTime,
                     sessionLength = request.sessionLength ?: existingProfile.sessionLength,
-                    frequency = request.frequency ?: existingProfile.frequency
+                    frequency = request.frequency ?: existingProfile.frequency,
+                    updatedAt = java.time.LocalDateTime.now()
                 )
             } else {
                 PersonalizedProfile(
