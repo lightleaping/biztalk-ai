@@ -67,11 +67,8 @@
 | OpenAI API | 업무 맥락에 맞는 시나리오·대화·교정 피드백 생성 |
 | JWT + Google OAuth | 이메일과 Google 계정 로그인, 사용자별 데이터 접근 경계 구현 |
 
-- Backend 테스트 **17개 통과**
-- GitHub Actions에서 Backend 테스트·Web production build·production dependency audit 자동 검증
-- Web production dependency 취약점 **0건**
-- 200개 업무 시나리오의 제목·목표·선택지·평가 기준을 정적 검토
-- 모바일 실기기 흐름과 다중 사용자 커뮤니티 시나리오를 검증하는 스크립트 구성
+- Backend 테스트 17개 통과, Web production build 통과
+- Android 실기기에서 서버 연결부터 시나리오 완료까지 확인하고, 사용자 간 커뮤니티 공유 흐름을 검증
 
 ## 구조
 
