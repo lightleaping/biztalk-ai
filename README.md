@@ -1,7 +1,5 @@
 # BizTalk AI
 
-[![CI](https://github.com/lightleaping/biztalk-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/lightleaping/biztalk-ai/actions/workflows/ci.yml)
-
 **업무 영어를 실제 상황 속에서 연습하고, 교정·복습·경험 공유까지 이어 가는 AI 학습 서비스**
 
 ## 한눈에 보기
