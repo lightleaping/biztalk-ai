@@ -27,7 +27,6 @@
 Thumbs.db
 *.log
 
-# Local install artifacts (rebuild from source for releases)
-artifacts/*.apk
-artifacts/*.png
+# Local UI dumps and install artifacts (rebuild from source for releases)
+artifacts/
 

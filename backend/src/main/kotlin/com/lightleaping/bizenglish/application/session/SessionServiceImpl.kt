@@ -7,6 +7,7 @@ import com.lightleaping.bizenglish.domain.session.SessionTurnRepository
 import com.lightleaping.bizenglish.domain.scenario.ScenarioRepository
 import com.lightleaping.bizenglish.domain.stage.StageRepository
 import com.lightleaping.bizenglish.api.scenario.*
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -15,7 +16,8 @@ class SessionServiceImpl(
     private val sessionRepository: SessionRepository,
     private val sessionTurnRepository: SessionTurnRepository,
     private val scenarioRepository: ScenarioRepository,
-    private val stageRepository: StageRepository
+    private val stageRepository: StageRepository,
+    private val objectMapper: ObjectMapper
 ) : SessionService {
 
     override fun startSession(userId: Long, scenarioId: String, mode: String): SessionStartResponse {
@@ -166,6 +168,11 @@ class SessionServiceImpl(
     }
 
     private fun convertToStageDto(stage: com.lightleaping.bizenglish.domain.stage.Stage): StageDto {
+        val parsedChoices = stage.choices?.takeIf { it.isNotBlank() }?.let { raw ->
+            runCatching { objectMapper.readValue(raw, Array<com.lightleaping.bizenglish.api.scenario.Choice>::class.java).toList() }.getOrNull()
+        }
+        val parsedObjectives = runCatching { objectMapper.readValue(stage.objectives, Array<String>::class.java).toList() }
+            .getOrDefault(emptyList())
         return StageDto(
             id = stage.id.toString(),
             stageNumber = stage.stageNumber,
@@ -173,9 +180,9 @@ class SessionServiceImpl(
             description = stage.description,
             characterId = stage.characterId,
             message = stage.message,
-            choices = null, // TODO: Parse choices from JSON string
+            choices = parsedChoices,
             isFreeInput = stage.isFreeInput,
-            objectives = listOf("Complete the stage") // TODO: Parse objectives from JSON string
+            objectives = parsedObjectives
         )
     }
 }

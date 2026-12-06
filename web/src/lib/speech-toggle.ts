@@ -31,7 +31,7 @@ export async function unbindAppLifecycle() {
   pauseHandle = null
 }
 
-export async function startListening(onText: (text: string) => void, lang = 'en-US') {
+export async function startListening(onText: (text: string) => void, lang = 'en-US', onFinished?: () => void) {
   if (isListening) {
     console.log('⚠️ 이미 음성 인식 진행 중')
     return
@@ -72,6 +72,9 @@ export async function startListening(onText: (text: string) => void, lang = 'en-
     const text = e?.matches?.[0]
     if (text) {
       console.log('📝 부분 결과:', text)
+      // Android 음성 서비스 중에는 final result 이벤트를 보내지 않는 구현이 있다.
+      // 사용자가 말하는 동안 최신 인식 결과를 입력창에 즉시 반영한다.
+      onText(text)
     }
   })
   
@@ -82,7 +85,9 @@ export async function startListening(onText: (text: string) => void, lang = 'en-
       onText(text)
       // 최종 결과를 받으면 자동으로 중지 (비동기 실행)
       setTimeout(() => {
-        stopListening().catch(err => console.error('자동 중지 실패:', err))
+        stopListening()
+          .then(() => onFinished?.())
+          .catch(err => console.error('자동 중지 실패:', err))
       }, 100)
     }
   })
@@ -129,12 +134,12 @@ async function removeRecognitionListeners() {
   try { await result?.remove() } catch {}
 }
 
-export async function toggleListening(onText: (text: string) => void, lang = 'en-US') {
+export async function toggleListening(onText: (text: string) => void, lang = 'en-US', onFinished?: () => void) {
   if (isListening) {
     await stopListening()
     return 'stopped'
   }
-  await startListening(onText, lang)
+  await startListening(onText, lang, onFinished)
   return isListening ? 'listening' : 'stopped'
 }
 

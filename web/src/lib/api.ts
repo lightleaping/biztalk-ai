@@ -29,6 +29,26 @@ export interface ApiResponse<T> {
   success?: boolean;
 }
 
+function userFacingApiError(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return '응답이 지연되고 있습니다. 잠시 후 다시 시도해 주세요.';
+  }
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (message.includes('failed to fetch') || message.includes('network') || message.includes('connection')) {
+    return '서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.';
+  }
+  return '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
+
+function responseErrorMessage(data: any, status: number): string {
+  const serverMessage = String(data?.message || '').trim();
+  if (status === 401 || status === 403) return '로그인이 만료되었습니다. 다시 로그인해 주세요.';
+  if (status === 429) return '요청이 많습니다. 잠시 후 다시 시도해 주세요.';
+  if (status >= 500) return '서버에서 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  if (serverMessage && !/https?:\/\/|bearer|authorization|exception|stack|sql/i.test(serverMessage)) return serverMessage;
+  return '요청을 완료하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.';
+}
+
 // API 클라이언트 클래스
 class ApiClient {
   private accessToken: string | null = null;
@@ -40,6 +60,9 @@ class ApiClient {
   // 기본 요청 메서드
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
     const url = `${API_BASE_URL}${endpoint}`;
+    // OpenAI 시나리오는 형식 재검증 때문에 90초를 넘길 수 있다. 서버가 정상 생성 중인
+    // 연결을 클라이언트가 먼저 끊지 않도록 생성 요청에만 충분한 대기 시간을 준다.
+    const requestTimeout = endpoint.startsWith('/api/personalized/scenarios/') ? 240000 : 90000;
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
       ...options.headers,
@@ -63,13 +86,13 @@ class ApiClient {
           headers: headers as any,
           data: options.body as any,
           connectTimeout: 15000,
-          readTimeout: 90000,
+          readTimeout: requestTimeout,
         });
 
         if (response.status < 200 || response.status >= 300) {
           const errorData = typeof response.data === 'string' ? JSON.parse(response.data) : response.data;
           return {
-            error: errorData?.message || `HTTP ${response.status}`,
+            error: responseErrorMessage(errorData, response.status),
             success: false,
           };
         }
@@ -81,7 +104,7 @@ class ApiClient {
       } else {
         // 웹 환경: fetch 사용
         const timeoutController = new AbortController();
-        const timeoutId = window.setTimeout(() => timeoutController.abort(), 90000);
+        const timeoutId = window.setTimeout(() => timeoutController.abort(), requestTimeout);
         const response = await fetch(url, {
           ...options,
           headers,
@@ -92,7 +115,7 @@ class ApiClient {
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
           return {
-            error: errorData.message || `HTTP ${response.status}: ${response.statusText}`,
+            error: responseErrorMessage(errorData, response.status),
             success: false,
           };
         }
@@ -104,13 +127,9 @@ class ApiClient {
         };
       }
     } catch (error) {
-      console.warn(`API request failed for ${endpoint}:`, error);
+      if (import.meta.env.DEV) console.warn('API 요청 실패:', endpoint, error instanceof Error ? error.name : 'unknown');
       return {
-        error: error instanceof DOMException && error.name === 'AbortError'
-          ? '응답 시간이 초과되었습니다. 백엔드와 OpenAI 연결을 확인한 뒤 다시 시도해 주세요.'
-          : error instanceof Error
-          ? `${error.message} (API: ${API_BASE_URL})`
-          : `Network error occurred (API: ${API_BASE_URL})`,
+        error: userFacingApiError(error),
         success: false,
       };
     }
@@ -273,26 +292,8 @@ class ApiClient {
 
   // 개인화된 시나리오 생성 API
   async generateInstantScenario(request: InstantScenarioRequest): Promise<ApiResponse<InstantScenarioResponse>> {
-    // 안드로이드 환경에서는 브리지를 통해 시나리오 생성
-    if (isAndroid()) {
-      return new Promise((resolve) => {
-        // 브리지 콜백 설정
-        (window as any).bridgeCallback = {
-          ...(window as any).bridgeCallback,
-          onScenarioGenerated: (data: any) => {
-            resolve({ data, success: true });
-          },
-          onScenarioError: (error: string) => {
-            resolve({ error, success: false });
-          }
-        };
-        
-        // 안드로이드 브리지 호출
-        (window as any).AndroidBridge.generateScenario(JSON.stringify(request));
-      });
-    }
-
-    // 웹 환경에서는 직접 API 호출
+    // Capacitor 앱도 adb reverse/운영 API 주소를 통해 같은 백엔드 경로를 사용한다.
+    // android-rebuilt에는 별도 AndroidBridge가 없으므로 존재하지 않는 브리지를 호출하지 않는다.
     return this.request<InstantScenarioResponse>('/api/personalized/scenarios/instant', {
       method: 'POST',
       body: JSON.stringify(request),
@@ -330,6 +331,10 @@ class ApiClient {
 
   async savePersonalizedProfile(profile: Record<string, any>): Promise<ApiResponse<{ success: boolean; profile: Record<string, any> }>> {
     return this.request('/api/personalized/profile', { method: 'POST', body: JSON.stringify(profile) });
+  }
+
+  async getPersonalizedProfile(userId: number): Promise<ApiResponse<{ success: boolean; profile: Record<string, any> }>> {
+    return this.request(`/api/personalized/profile/${userId}`);
   }
 
   async updateCharacterRelationships(request: RelationshipRequest): Promise<ApiResponse<RelationshipResponse>> {
@@ -372,6 +377,10 @@ class ApiClient {
 
   async completeReviewSessionV2(sessionId: number): Promise<ApiResponse<any>> {
     return this.request('/api/review/session/complete', { method: 'POST', body: JSON.stringify({ sessionId }) });
+  }
+
+  async reviewChat(request: { original: string; correction: string; practiceType: string; userResponse: string; history: Array<{ role: string; content: string }> }): Promise<ApiResponse<any>> {
+    return this.request('/api/ai/review-chat', { method: 'POST', body: JSON.stringify(request) });
   }
 
   // 사용자 세션 히스토리 API
@@ -488,6 +497,13 @@ class ApiClient {
     });
   }
 
+  async reportCommunityPost(postId: number, userId: number, reason = 'other'): Promise<ApiResponse<{ success: boolean; alreadyReported: boolean }>> {
+    return this.request(`/api/community/posts/${postId}/report`, {
+      method: 'POST',
+      body: JSON.stringify({ userId, reason }),
+    });
+  }
+
   async getCommunityComments(postId: number): Promise<ApiResponse<CommunityComment[]>> {
     return this.request<CommunityComment[]>(`/api/community/posts/${postId}/comments`);
   }
@@ -501,6 +517,12 @@ class ApiClient {
   // 배지 시스템 API
   async getUserBadges(userId: number): Promise<ApiResponse<{ badges: Badge[] }>> {
     return this.request<{ badges: Badge[] }>(`/api/badges/user/${userId}`, {
+      method: 'GET',
+    });
+  }
+
+  async getBadgeCatalog(userId: number): Promise<ApiResponse<{ badges: Badge[] }>> {
+    return this.request<{ badges: Badge[] }>(`/api/badges/user/${userId}/catalog`, {
       method: 'GET',
     });
   }
@@ -688,85 +710,22 @@ class ApiClient {
 
   // 음성 관련 API
   async speechToText(request: SpeechToTextRequest): Promise<ApiResponse<SpeechToTextResponse>> {
-    // 안드로이드 환경에서는 브리지를 통해 STT
-    if (isAndroid()) {
-      return new Promise((resolve) => {
-        // 브리지 콜백 설정
-        (window as any).bridgeCallback = {
-          ...(window as any).bridgeCallback,
-          onSttNotImplemented: () => {
-            resolve({ error: 'STT not implemented yet', success: false });
-          }
-        };
-        
-        // 안드로이드 브리지 호출
-        (window as any).AndroidBridge.speechToText(request.language);
-      });
-    }
-
-    // 웹 환경에서는 직접 API 호출
-    return this.request<SpeechToTextResponse>('/api/speech/transcribe', {
+    return this.request<SpeechToTextResponse>('/api/speechtts/stt', {
       method: 'POST',
-      body: JSON.stringify(request),
+      body: JSON.stringify({ audio: request.audioData, language: request.language, encoding: request.format }),
     });
   }
 
   async textToSpeech(request: TextToSpeechRequest): Promise<ApiResponse<TextToSpeechResponse>> {
-    // 안드로이드 환경에서는 브리지를 통해 TTS
-    if (isAndroid()) {
-      return new Promise((resolve) => {
-        // 브리지 콜백 설정
-        (window as any).bridgeCallback = {
-          ...(window as any).bridgeCallback,
-          onTtsComplete: (success: boolean) => {
-            resolve({ 
-              data: { 
-                audioData: '', 
-                duration: 0, 
-                format: 'android' 
-              }, 
-              success 
-            });
-          },
-          onTtsError: (error: string) => {
-            resolve({ error, success: false });
-          }
-        };
-        
-        // 안드로이드 브리지 호출
-        (window as any).AndroidBridge.textToSpeech(request.text, request.language, request.voice);
-      });
-    }
-
-    // 웹 환경에서는 직접 API 호출
-    return this.request<TextToSpeechResponse>('/api/speech/synthesize', {
+    const response = await this.request<{ audio: string; duration: number; format: string }>('/api/speechtts/tts', {
       method: 'POST',
       body: JSON.stringify(request),
     });
+    return response.data ? { success: true, data: { audioData: response.data.audio, duration: response.data.duration, format: response.data.format } } : { success: false, error: response.error };
   }
 
   async getAvailableVoices(language: string, provider: string): Promise<ApiResponse<VoiceInfo[]>> {
-    // 안드로이드 환경에서는 브리지를 통해 음성 목록 가져오기
-    if (isAndroid()) {
-      return new Promise((resolve) => {
-        // 브리지 콜백 설정
-        (window as any).bridgeCallback = {
-          ...(window as any).bridgeCallback,
-          onVoicesLoaded: (data: any) => {
-            resolve({ data: data.voices, success: true });
-          },
-          onVoicesError: (error: string) => {
-            resolve({ error, success: false });
-          }
-        };
-        
-        // 안드로이드 브리지 호출
-        (window as any).AndroidBridge.getAvailableVoices(language, provider);
-      });
-    }
-
-    // 웹 환경에서는 직접 API 호출
-    return this.request<VoiceInfo[]>(`/api/speech/voices?language=${language}&provider=${provider}`, {
+    return this.request<VoiceInfo[]>(`/api/speechtts/voices?language=${encodeURIComponent(language)}&provider=${encodeURIComponent(provider)}`, {
       method: 'GET',
     });
   }
@@ -1106,6 +1065,7 @@ export interface DashboardOverview {
 
 export interface UserStats {
   totalSessions: number;
+  completedSessions?: number;
   averageScore: number;
   totalTime: number;
   currentStreak: number;
@@ -1316,6 +1276,8 @@ export interface CharacterInteractionRequest {
   userMessage: string;
   context: string;
   inputMethod?: string;
+  sessionId?: string;
+  characterKey?: string;
 }
 
 export interface CharacterRecord {
@@ -1345,6 +1307,7 @@ export interface CharacterInteraction {
   characterResponse: string;
   likabilityChange: number;
   newLikability: number;
+  changeReason?: string;
   attitude: string;
   correction: {
     hasCorrection: boolean;
@@ -1418,8 +1381,10 @@ export interface Badge {
   category: 'ACHIEVEMENT' | 'SKILL' | 'SOCIAL' | 'SPECIAL' | 'MILESTONE';
   rarity: 'COMMON' | 'UNCOMMON' | 'RARE' | 'EPIC' | 'LEGENDARY';
   points: number;
-  earnedAt: string;
-  isDisplayed: boolean;
+  earnedAt?: string;
+  isDisplayed?: boolean;
+  criteria?: string;
+  earned?: boolean;
 }
 
 export interface BadgeStatistics {

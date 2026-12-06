@@ -50,6 +50,18 @@ class BadgeController(
             ResponseEntity.status(500).body(mapOf("error" to e.message))
         }
     }
+
+    @GetMapping("/user/{userId}/catalog")
+    fun getBadgeCatalog(@PathVariable userId: Long): ResponseEntity<Any> {
+        return try {
+            ResponseEntity.ok(mapOf(
+                "success" to true,
+                "badges" to badgeService.getBadgeCatalog(userId)
+            ))
+        } catch (e: Exception) {
+            ResponseEntity.status(500).body(mapOf("error" to "배지 도감을 불러오지 못했습니다."))
+        }
+    }
     
     @PostMapping("/check")
     fun checkAndAwardBadges(

@@ -56,21 +56,19 @@ class AuthController(
 ) {
     
     private val logger = LoggerFactory.getLogger(AuthController::class.java)
-    
-    @PostMapping("/skip-photo")
-    fun skipPhoto(): ResponseEntity<Void> {
-        logger.info("Skip photo endpoint called")
-        // TODO: 실제 로직 구현
-        return ResponseEntity.noContent().build() // 204 No Content
+    private fun maskedEmail(email: String): String {
+        val parts = email.split("@", limit = 2)
+        if (parts.size != 2) return "***"
+        return "${parts[0].take(1)}***@${parts[1]}"
     }
     
     @PostMapping("/signup")
     fun signup(@Valid @RequestBody request: SignupRequest): ResponseEntity<SignupResponse> {
-        logger.info("Signup request received: email=${request.email}, displayName=${request.displayName}")
+        logger.info("Signup request received: email={}", maskedEmail(request.email))
     
         return try {
             val user = authService.signup(request.email, request.password, request.displayName)
-            logger.info("Signup successful for email: ${request.email}, userId: ${user.id}")
+            logger.info("Signup successful: userId={}", user.id)
             
             val accessToken = jwtService.generateToken(user.id, user.email)
             val refreshToken = jwtService.generateRefreshToken(user.id)
@@ -85,16 +83,13 @@ class AuthController(
                 avatarUrl = user.avatarUrl
             ))
         } catch (e: EmailAlreadyUsedException) {
-                   logger.warn("Signup failed - email already used: ${request.email}")
+                   logger.warn("Signup failed - email already used: {}", maskedEmail(request.email))
                    ResponseEntity.badRequest().body(SignupResponse(
                        success = false,
                        message = "이미 가입된 이메일입니다. 로그인을 시도해보세요."
                    ))
         } catch (e: Exception) {
-            logger.error("Signup failed for email: ${request.email}", e)
-            logger.error("Exception type: ${e.javaClass.name}")
-            logger.error("Exception message: ${e.message}")
-            e.printStackTrace() // 콘솔에 출력
+            logger.error("Signup failed for email={}: {}", maskedEmail(request.email), e.javaClass.simpleName)
             ResponseEntity.internalServerError().body(SignupResponse(
                 success = false,
                 message = "회원가입 중 오류가 발생했습니다."
@@ -104,11 +99,11 @@ class AuthController(
 
     @PostMapping("/login")
     fun login(@Valid @RequestBody request: LoginRequest): ResponseEntity<LoginResponse> {
-        logger.info("Login request received: email=${request.email}")
+        logger.info("Login request received: email={}", maskedEmail(request.email))
         
         return try {
             val user = authService.login(request.email, request.password)
-            logger.info("Login successful for email: ${request.email}, userId: ${user.id}")
+            logger.info("Login successful: userId={}", user.id)
             
             val accessToken = jwtService.generateToken(user.id, user.email)
             val refreshToken = jwtService.generateRefreshToken(user.id)
@@ -123,13 +118,13 @@ class AuthController(
                 avatarUrl = user.avatarUrl
             ))
                } catch (e: InvalidCredentialsException) {
-                   logger.warn("Login failed - invalid credentials for email: ${request.email}")
+                   logger.warn("Login failed - invalid credentials for email={}", maskedEmail(request.email))
                    ResponseEntity.badRequest().body(LoginResponse(
                        success = false,
                        message = "이메일 또는 비밀번호가 올바르지 않습니다. 다시 확인해주세요."
             ))
         } catch (e: Exception) {
-            logger.error("Login failed for email: ${request.email}", e)
+            logger.error("Login failed for email={}: {}", maskedEmail(request.email), e.javaClass.simpleName)
             ResponseEntity.internalServerError().body(LoginResponse(
                 success = false,
                 message = "로그인 중 오류가 발생했습니다."

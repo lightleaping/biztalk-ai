@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { Button } from '../components/ui/button';
 import { ArrowLeft, Send } from 'lucide-react';
 import { apiClient } from '../lib/api';
+import { ImageWithFallback } from '../components/figma/ImageWithFallback';
+import { characterPortrait } from '../lib/visual-assets';
 
 interface Character {
   id: string;
   name: string;
   role: string;
   emoji: string;
+  avatarUrl?: string;
   currentLikability: number;
   relationshipLevel: string;
 }
@@ -17,16 +20,18 @@ interface Message {
   sender: 'user' | 'character';
   text: string;
   timestamp: Date;
+  relationshipNote?: string;
 }
 
 interface ScenarioCharacterChatScreenProps {
   character: Character;
+  sessionId?: string | null;
   onBack: () => void;
   onRelationshipChange?: (likability: number, relationshipLevel: string) => void;
 }
 
-export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipChange }: ScenarioCharacterChatScreenProps) {
-  const [messages, setMessages] = useState<Message[]>([]);
+export function ScenarioCharacterChatScreen({ character, sessionId, onBack, onRelationshipChange }: ScenarioCharacterChatScreenProps) {
+  const [messages, setMessages] = useState<Message[]>([{ id: 1, sender: 'character', text: `Hi, I'm ${character.name}. It was good working with you. What would you like to talk about?`, timestamp: new Date() }]);
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -38,7 +43,7 @@ export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipC
 
     // Add user message
     const userMessage: Message = {
-      id: messages.length + 1,
+      id: Date.now(),
       sender: 'user',
       text: inputText,
       timestamp: new Date()
@@ -55,19 +60,23 @@ export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipC
         userMessage: userMessage.text,
         context: 'completed-scenario-reflection',
         inputMethod: 'text',
+        sessionId: sessionId || undefined,
+        characterKey: character.id,
       });
       const interaction = result.data?.interaction;
       if (!result.success || !interaction) throw new Error(result.error || 'AI 응답을 받지 못했습니다.');
-      const nextLikability = Number(interaction.newLikability ?? currentLikability);
+      const parsedLikability = Number(interaction.newLikability);
+      const nextLikability = Number.isFinite(parsedLikability) ? Math.max(0, Math.min(100, Math.round(parsedLikability))) : currentLikability;
       const nextLevel = String(interaction.relationshipStatus || relationshipLevel);
       setCurrentLikability(nextLikability);
       setRelationshipLevel(nextLevel);
       onRelationshipChange?.(nextLikability, nextLevel);
       const characterMessage: Message = {
-        id: messages.length + 2,
+        id: Date.now() + 1,
         sender: 'character',
         text: interaction.characterResponse,
-        timestamp: new Date()
+        timestamp: new Date(),
+        relationshipNote: String(interaction.changeReason || '')
       };
       setMessages(prev => [...prev, characterMessage]);
     } catch (cause) {
@@ -80,19 +89,19 @@ export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipC
   return (
     <div className="relative w-full h-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 overflow-hidden">
       {/* Header */}
-      <div className="relative z-10 px-6 py-4 bg-black/40 backdrop-blur-md border-b border-white/10">
+      <div className="relative z-10 px-6 py-5 bg-black/40 backdrop-blur-md border-b border-white/10">
         <div className="flex items-center gap-4">
           <button
             onClick={onBack}
-            className="p-2 hover:bg-white/10 rounded-lg transition-colors"
+            className="flex h-12 w-12 items-center justify-center hover:bg-white/10 rounded-xl transition-colors"
           >
             <ArrowLeft size={20} className="text-white" />
           </button>
-          <div className="flex items-center gap-3 flex-1">
-            <div className="text-3xl">{character.emoji}</div>
-            <div>
-              <h3 className="text-white">{character.name}</h3>
-              <p className="text-white/60 text-sm">{character.role} • {relationshipLevel} • 호감도 {currentLikability}%</p>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <ImageWithFallback src={characterPortrait(character.name, character.avatarUrl, character.id)} alt={`${character.name} 프로필 사진`} className="h-12 w-12 rounded-full border-2 border-white/40 object-cover" />
+            <div className="min-w-0">
+              <h3 className="break-words text-lg font-semibold text-white">{character.name}</h3>
+              <p className="break-words text-sm leading-6 text-white/75">{character.role} • {relationshipLevel} • 호감도 {Number.isFinite(currentLikability) ? currentLikability : character.currentLikability}%</p>
             </div>
           </div>
         </div>
@@ -107,13 +116,14 @@ export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipC
               className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2`}
             >
               <div
-                className={`max-w-[70%] p-3 rounded-xl ${
+                className={`max-w-[85%] rounded-xl p-3 sm:max-w-[70%] ${
                   message.sender === 'user'
                     ? 'bg-primary text-white rounded-br-sm'
                     : 'bg-white/10 text-white border border-white/20 rounded-bl-sm'
                 }`}
               >
-                <p className="text-sm">{message.text}</p>
+                <p className="whitespace-pre-wrap break-words text-base leading-7">{message.text}</p>
+                {message.relationshipNote && <p className="mt-2 pt-2 border-t border-white/15 text-xs text-white/70">관계 변화 근거: {message.relationshipNote}</p>}
               </div>
             </div>
           ))}
@@ -129,12 +139,12 @@ export function ScenarioCharacterChatScreen({ character, onBack, onRelationshipC
             onChange={(e) => setInputText(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && void handleSend()}
             placeholder="영어로 답변을 입력하세요"
-            className="flex-1 bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-accent focus:bg-white/15 transition-all"
+            className="min-h-14 flex-1 bg-white/10 border border-white/20 rounded-2xl px-4 py-3 text-base text-white placeholder:text-white/55 focus:outline-none focus:border-accent focus:bg-white/15 transition-all"
           />
           <Button
             onClick={() => void handleSend()}
             disabled={!inputText.trim() || sending}
-            className="bg-accent hover:bg-accent/90 disabled:bg-white/10 disabled:text-white/40 text-white px-6 py-3 rounded-lg transition-all disabled:cursor-not-allowed"
+            className="min-h-14 min-w-14 bg-accent hover:bg-accent/90 disabled:bg-white/10 disabled:text-white/40 text-white px-4 rounded-2xl transition-all disabled:cursor-not-allowed"
           >
             <Send size={18} />
           </Button>

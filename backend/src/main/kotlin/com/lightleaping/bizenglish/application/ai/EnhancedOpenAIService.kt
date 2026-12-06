@@ -88,6 +88,55 @@ class EnhancedOpenAIService(
             throw RuntimeException("응답 평가에 실패했습니다: ${e.message}")
         }
     }
+
+    fun generateReviewChat(
+        original: String,
+        correction: String,
+        practiceType: String,
+        userResponse: String,
+        history: List<Map<String, Any>>
+    ): Map<String, Any> {
+        val recentHistory = history.takeLast(8).joinToString("\n") { item ->
+            "${item["role"] ?: "unknown"}: ${item["content"] ?: ""}"
+        }
+        val prompt = """
+            당신은 비즈니스 영어 복습 코치입니다.
+            학습 유형: $practiceType
+            사용자의 이전 표현: $original
+            추천 표현: $correction
+
+            목표:
+            - 추천 문장을 그대로 암기시키지 말고 같은 문법·어휘 원리를 새로운 업무 상황에서 사용하게 하세요.
+            - AI 질문과 예시는 영어로 작성하세요.
+            - 피드백과 간단한 설명은 한국어로 작성하세요.
+            - 한 번에 질문은 하나만 하세요.
+            - 사용자가 아직 답하지 않았다면 짧은 업무 상황과 첫 질문을 만드세요.
+            - 답했다면 잘한 점, 고칠 점, 더 자연스러운 예시를 짧게 제시하고 다음 질문을 만드세요.
+
+            최근 대화:
+            $recentHistory
+
+            이번 사용자 답변: ${userResponse.ifBlank { "(첫 질문 요청)" }}
+
+            JSON만 반환하세요:
+            {
+              "feedbackKo": "첫 질문이면 빈 문자열, 답변이 있으면 한국어 피드백",
+              "suggestionEn": "필요할 때만 자연스러운 영어 예시, 아니면 빈 문자열",
+              "nextQuestionEn": "다음 영어 질문",
+              "mastered": false
+            }
+        """.trimIndent()
+        return try {
+            val raw = callOpenAI(prompt).trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            @Suppress("UNCHECKED_CAST")
+            (objectMapper.readValue(raw, Map::class.java) as Map<String, Any>).also {
+                require((it["nextQuestionEn"] as? String).orEmpty().isNotBlank()) { "다음 질문이 없습니다." }
+            }
+        } catch (e: Exception) {
+            logger.error("AI 복습 채팅 생성 실패: ${e.message}", e)
+            throw RuntimeException("AI 복습 대화를 생성하지 못했습니다.")
+        }
+    }
     
     /**
      * 시나리오 생성 프롬프트 구성

@@ -1,45 +1,72 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Send, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
 import { apiClient } from '../lib/api';
 
 interface Props { onBack: () => void; practiceItem: any; practiceType: 'grammar' | 'vocabulary' | 'pronunciation'; }
-interface Attempt { answer: string; correct: boolean; feedback: string; }
+interface Message { role: 'assistant' | 'user' | 'feedback'; content: string; }
 
 export function AIPracticeScreen({ onBack, practiceItem, practiceType }: Props) {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [inputText, setInputText] = useState('');
-  const [attempts, setAttempts] = useState<Attempt[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const reviewItemId = Number(practiceItem?.reviewItemId || practiceItem?.id || 0);
+  const isExample = practiceItem?.id === 'review-example' || practiceItem?.queueId === 0;
   const original = String(practiceItem?.original || practiceItem?.originalText || '');
   const correction = String(practiceItem?.correction || practiceItem?.correctedText || '');
 
+  const requestCoach = async (userResponse: string, currentMessages: Message[]) => {
+    const result = await apiClient.reviewChat({
+      original, correction, practiceType, userResponse,
+      history: currentMessages.filter(message => message.role !== 'feedback').map(message => ({ role: message.role, content: message.content })),
+    });
+    const data = result.data?.data || result.data;
+    if (!result.success || !data?.nextQuestionEn) throw new Error(result.error || 'AI 코치의 응답을 받지 못했습니다.');
+    const additions: Message[] = [];
+    if (data.feedbackKo) additions.push({ role: 'feedback', content: String(data.feedbackKo) });
+    if (data.suggestionEn) additions.push({ role: 'feedback', content: `더 자연스러운 표현: ${data.suggestionEn}` });
+    additions.push({ role: 'assistant', content: String(data.nextQuestionEn) });
+    return additions;
+  };
+
   useEffect(() => {
-    const userId = Number(localStorage.getItem('userId') || '0');
-    if (!userId || !reviewItemId) { setError('복습 항목 또는 로그인 정보가 없습니다.'); setLoading(false); return; }
-    void apiClient.startReviewSessionV2(userId, practiceType).then((result) => {
-      const data = result.data as any;
-      if (result.success && data?.id) setSessionId(Number(data.id));
-      else setError(result.error || '복습 세션을 시작하지 못했습니다.');
-      setLoading(false);
-    }).catch(() => { setError('복습 세션을 시작하지 못했습니다.'); setLoading(false); });
-  }, [practiceType, reviewItemId]);
+    let active = true;
+    const start = async () => {
+      try {
+        if (!isExample) {
+          const userId = Number(localStorage.getItem('userId') || '0');
+          if (!userId || !reviewItemId) throw new Error('복습 항목 또는 로그인 정보가 없습니다.');
+          const session = await apiClient.startReviewSessionV2(userId, practiceType);
+          const sessionData = session.data as any;
+          if (!session.success || !sessionData?.id) throw new Error(session.error || '복습 세션을 시작하지 못했습니다.');
+          if (active) setSessionId(Number(sessionData.id));
+        }
+        const opening = await requestCoach('', []);
+        if (active) setMessages(opening);
+      } catch (caught) {
+        if (active) setError(caught instanceof Error ? caught.message : 'AI 복습을 시작하지 못했습니다.');
+      } finally { if (active) setLoading(false); }
+    };
+    void start();
+    return () => { active = false; };
+  }, [practiceType, reviewItemId, isExample]);
 
   const submit = async () => {
     const answer = inputText.trim();
-    if (!answer || !sessionId || submitting) return;
+    if (!answer || submitting) return;
     setSubmitting(true); setError('');
-    const result = await apiClient.submitReviewAnswerV2(sessionId, reviewItemId, answer);
-    const data = result.data as any;
-    if (result.success && data) {
-      setAttempts((current) => [...current, { answer, correct: Boolean(data.isCorrect), feedback: String(data.feedback || (data.isCorrect ? '정답으로 처리되었습니다.' : '다시 확인해 보세요.')) }]);
-      setInputText('');
-    } else setError(result.error || '답안을 채점하지 못했습니다.');
-    setSubmitting(false);
+    const withAnswer: Message[] = [...messages, { role: 'user', content: answer }];
+    setMessages(withAnswer); setInputText('');
+    try {
+      const reply = await requestCoach(answer, withAnswer);
+      setMessages(current => [...current, ...reply]);
+      if (!isExample && sessionId) void apiClient.submitReviewAnswerV2(sessionId, reviewItemId, answer);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : '답변을 처리하지 못했습니다.');
+    } finally { setSubmitting(false); }
   };
 
   const finish = async () => {
@@ -47,19 +74,20 @@ export function AIPracticeScreen({ onBack, practiceItem, practiceType }: Props) 
     onBack();
   };
 
-  return <div className="h-full min-h-0 flex flex-col bg-background">
-    <header className="px-6 pt-6 pb-4 bg-gradient-to-r from-purple-500 to-pink-500 text-white shrink-0">
-      <div className="flex items-center gap-3"><button onClick={onBack} className="p-2 -ml-2"><ArrowLeft /></button><Sparkles size={20}/><div><h3 className="text-white">AI 복습</h3><p className="text-sm text-white/90">서버 채점 · {practiceType}</p></div></div>
+  return <div className="h-full min-h-0 flex flex-col bg-slate-50">
+    <header className="app-page-header">
+      <div className="flex items-center gap-3"><button onClick={onBack} className="app-icon-button -ml-2" aria-label="뒤로"><ArrowLeft size={22}/></button><div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent to-primary text-white flex items-center justify-center"><Sparkles size={20}/></div><div><h2 className="app-page-title">AI 대화 복습</h2><p className="app-page-subtitle">새로운 상황에서 표현을 사용해요</p></div></div>
     </header>
-    <main className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
-      <Card className="p-5 rounded-2xl"><p className="text-xs text-gray-500">내 표현</p><p className="mt-1">{original || '저장된 원문 없음'}</p>{correction && <><p className="text-xs text-gray-500 mt-4">추천 표현</p><p className="mt-1 text-green-700">{correction}</p></>}</Card>
-      {loading && <p className="text-sm text-gray-500 text-center">복습 세션을 시작하는 중입니다.</p>}
+    <main className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
+      <div className="rounded-2xl bg-blue-50 px-4 py-3"><p className="text-xs font-semibold text-primary">이번 학습 목표</p><p className="mt-1 text-sm leading-5 text-slate-700">{correction || original}</p></div>
+      {loading && <p className="py-8 text-center text-sm text-gray-500">AI 코치가 연습 상황을 만드는 중입니다.</p>}
+      {messages.map((message, index) => <div key={index} className={message.role === 'user' ? 'flex justify-end' : 'flex justify-start'}><div className={`max-w-[86%] rounded-2xl px-4 py-3 text-base leading-6 ${message.role === 'user' ? 'bg-primary text-white' : message.role === 'feedback' ? 'border border-amber-200 bg-amber-50 text-amber-900' : 'border border-slate-200 bg-white text-slate-800 shadow-sm'}`}>{message.content}</div></div>)}
+      {submitting && <p className="text-sm text-gray-500">AI 코치가 답변을 살펴보는 중입니다.</p>}
       {error && <p className="p-3 rounded-xl bg-red-50 text-red-700 text-sm" role="alert">{error}</p>}
-      {attempts.map((attempt, index) => <div key={index} className="space-y-2"><div className="flex justify-end"><p className="max-w-[85%] p-3 rounded-2xl bg-primary text-white">{attempt.answer}</p></div><div className={`max-w-[85%] p-3 rounded-2xl ${attempt.correct ? 'bg-green-50 text-green-800' : 'bg-orange-50 text-orange-800'}`}><p className="text-xs mb-1">{attempt.correct ? '정답' : '보완 필요'}</p><p className="text-sm">{attempt.feedback}</p></div></div>)}
     </main>
-    <footer className="p-4 bg-white border-t shrink-0">
-      <div className="flex gap-2"><input value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void submit()} disabled={!sessionId || submitting} placeholder="답안을 입력하세요" className="flex-1 h-12 px-4 rounded-xl bg-gray-100 border"/><Button onClick={() => void submit()} disabled={!sessionId || !inputText.trim() || submitting} className="h-12 w-12 p-0"><Send size={19}/></Button></div>
-      {attempts.length > 0 && <Button variant="outline" onClick={() => void finish()} className="w-full mt-3">복습 세션 완료</Button>}
+    <footer className="p-4 bg-white shadow-[0_-4px_16px_rgba(15,23,42,0.06)] shrink-0" style={{ marginBottom: '5.25rem' }}>
+      <div className="flex gap-2"><input value={inputText} onChange={(event) => setInputText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && void submit()} disabled={loading || submitting || Boolean(error && messages.length === 0)} placeholder="영어로 답변하세요" className="flex-1 h-12 px-4 rounded-xl bg-gray-100 border"/><Button onClick={() => void submit()} disabled={loading || submitting || !inputText.trim()} className="h-12 w-12 p-0"><Send size={19}/></Button></div>
+      {messages.some(message => message.role === 'user') && <Button variant="outline" onClick={() => void finish()} className="w-full h-11 mt-3 rounded-xl">복습 마치기</Button>}
     </footer>
   </div>;
 }

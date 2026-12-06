@@ -292,15 +292,14 @@ export async function initializeApiConfig(): Promise<void> {
     const configuredUrl = (import.meta as any).env?.VITE_API_BASE_URL?.trim();
     const browserHost = typeof window !== 'undefined' ? window.location.hostname : '';
     const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
-    const configuredForLoopback = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(configuredUrl || '');
-
-    // Android 에뮬레이터에서 localhost는 가상 기기 자신이다. 개발용 로컬 URL은 호스트 별칭으로 바꾼다.
-    // 운영 HTTPS API가 명시되어 있으면 해당 주소를 그대로 사용한다.
+    // 명시한 주소는 물리 기기의 ADB reverse, 에뮬레이터의 10.0.2.2,
+    // 운영 HTTPS 주소를 구분할 수 있도록 그대로 존중한다.
+    // 주소를 생략한 Android 개발 빌드만 에뮬레이터 호스트 별칭을 사용한다.
     if (isNativeAndroid) {
-      currentConfig.baseUrl = configuredUrl && !configuredForLoopback
-        ? configuredUrl
-        : 'http://10.0.2.2:8080';
-      saveServerConfig('local', currentConfig.baseUrl);
+      const savedRemoteUrl = getServerConfig('remote');
+      currentConfig.baseUrl = configuredUrl || savedRemoteUrl || 'http://10.0.2.2:8080';
+      if (savedRemoteUrl && !configuredUrl) setEnvironmentMode('remote');
+      else saveServerConfig('local', currentConfig.baseUrl);
       console.log(`✅ API 설정: ${currentConfig.baseUrl} (Android 네이티브)`);
       return;
     }

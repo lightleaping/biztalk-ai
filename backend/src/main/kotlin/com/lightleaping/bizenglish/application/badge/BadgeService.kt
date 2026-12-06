@@ -7,6 +7,7 @@ import com.lightleaping.bizenglish.repository.DetailedFeedbackRepository
 import com.lightleaping.bizenglish.repository.ReviewItemHistoryRepository
 import com.lightleaping.bizenglish.repository.UserBadgeRepository
 import com.lightleaping.bizenglish.repository.UserEndingRepository
+import com.lightleaping.bizenglish.repository.GameScenarioEndingRepository
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
 
@@ -17,6 +18,7 @@ class BadgeService(
     private val detailedFeedbackRepository: DetailedFeedbackRepository,
     private val reviewItemHistoryRepository: ReviewItemHistoryRepository,
     private val userEndingRepository: UserEndingRepository,
+    private val gameScenarioEndingRepository: GameScenarioEndingRepository,
     private val objectMapper: ObjectMapper
 ) {
     
@@ -44,12 +46,13 @@ class BadgeService(
             when (conditionType) {
                 "scenario_completion", "completion" -> eventType == "scenario_completed" && checkScenarioCompletionCondition(condition, eventData)
                 "likability_achievement", "likability" -> eventType in setOf("stage_completed", "character_interaction") && checkLikabilityCondition(condition, eventData)
-                "streak_achievement" -> eventType == "scenario_completed" && checkStreakCondition(condition, eventData)
+                "streak_achievement", "streak" -> eventType == "scenario_completed" && checkStreakCondition(condition, eventData)
                 "score_achievement", "perfect_score" -> eventType in setOf("stage_completed", "scenario_completed") && checkScoreCondition(condition, eventData)
                 "key_phrase_usage" -> eventType == "stage_completed" && checkKeyPhraseCondition(condition, eventData)
                 "voice_input_usage" -> eventType == "stage_completed" && checkVoiceInputCondition(condition, eventData)
                 "time_based" -> eventType == "scenario_completed" && checkTimeBasedCondition(condition, eventData)
                 "grammar_score" -> eventType == "stage_completed" && checkGrammarCondition(userId = eventData["userId"] as? Long, condition = condition)
+                "politeness_score" -> eventType == "stage_completed" && checkPolitenessCondition(userId = eventData["userId"] as? Long, condition = condition)
                 "review_completion" -> eventType == "review_completed" && checkReviewCondition(userId = eventData["userId"] as? Long, condition = condition)
                 "ending_unlock" -> eventType == "ending_unlocked" && checkEndingCondition(userId = eventData["userId"] as? Long, condition = condition)
                 else -> false
@@ -68,6 +71,14 @@ class BadgeService(
             .count { it.grammarScore >= threshold } >= requiredSessions
     }
 
+    private fun checkPolitenessCondition(userId: Long?, condition: Map<String, Any>): Boolean {
+        if (userId == null) return false
+        val threshold = (condition["threshold"] as? Number)?.toInt() ?: 85
+        val requiredSessions = (condition["sessions"] as? Number)?.toInt() ?: 1
+        return detailedFeedbackRepository.findByUserIdOrderByCreatedAtDesc(userId)
+            .count { it.politenessScore >= threshold } >= requiredSessions
+    }
+
     private fun checkReviewCondition(userId: Long?, condition: Map<String, Any>): Boolean {
         if (userId == null) return false
         val requiredCount = (condition["count"] as? Number)?.toInt() ?: 1
@@ -77,8 +88,11 @@ class BadgeService(
     private fun checkEndingCondition(userId: Long?, condition: Map<String, Any>): Boolean {
         if (userId == null) return false
         val requiredCount = (condition["count"] as? Number)?.toInt() ?: 1
-        return userEndingRepository.findByUserIdOrderByAchievedAtDesc(userId)
-            .map { it.endingId }.distinct().size >= requiredCount
+        val achievementEndings = userEndingRepository.findByUserIdOrderByAchievedAtDesc(userId)
+            .map { "achievement:${it.endingId}" }
+        val gameEndings = gameScenarioEndingRepository.findByUserId(userId)
+            .map { "game:${it.scenarioId}:${it.endingType}" }
+        return (achievementEndings + gameEndings).distinct().size >= requiredCount
     }
     
     private fun checkScenarioCompletionCondition(condition: Map<String, Any>, eventData: Map<String, Any>): Boolean {
@@ -96,7 +110,7 @@ class BadgeService(
     }
     
     private fun checkStreakCondition(condition: Map<String, Any>, eventData: Map<String, Any>): Boolean {
-        val requiredStreak = (condition["streak"] as Number).toInt()
+        val requiredStreak = ((condition["streak"] ?: condition["days"] ?: 1) as Number).toInt()
         return (eventData["streak"] as? Number)?.toInt() ?: 0 >= requiredStreak
     }
     
@@ -140,6 +154,29 @@ class BadgeService(
     
     fun getUserBadges(userId: Long): List<UserBadge> {
         return userBadgeRepository.findByUserIdAndIsDisplayedTrue(userId)
+    }
+
+    fun getBadgeCatalog(userId: Long): List<Map<String, Any?>> {
+        val earnedByBadgeId = userBadgeRepository.findByUserId(userId).associateBy { it.badgeId }
+        return badgeRepository.findAll()
+            .filter { it.isActive }
+            .sortedWith(compareBy<Badge> { it.category.name }.thenBy { it.id })
+            .map { badge ->
+                val earned = earnedByBadgeId[badge.id]
+                mapOf(
+                    "id" to badge.id,
+                    "badgeId" to badge.id,
+                    "name" to badge.name,
+                    "description" to badge.description,
+                    "icon" to badge.icon,
+                    "category" to badge.category,
+                    "rarity" to badge.rarity,
+                    "points" to badge.points,
+                    "criteria" to badge.criteria,
+                    "earned" to (earned != null),
+                    "earnedAt" to earned?.earnedAt
+                )
+            }
     }
     
     fun getBadgeStatistics(userId: Long): Map<String, Any> {

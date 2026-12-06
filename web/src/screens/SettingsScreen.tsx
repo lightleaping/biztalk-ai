@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { ArrowLeft, Globe, Volume2, Mic, MessageSquare, Award, LogOut, ChevronRight } from 'lucide-react';
+import { apiClient } from '../lib/api';
 
 interface SettingsScreenProps {
   onBack: () => void;
@@ -19,10 +20,41 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
   const [characterOutput, setCharacterOutput] = useState<'text' | 'voice'>(stored.characterOutput || 'text');
   const [userInput, setUserInput] = useState<'choice' | 'text' | 'voice'>(stored.userInput || 'choice');
   const [legalNotice, setLegalNotice] = useState<'privacy' | 'terms' | null>(null);
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  useEffect(() => {
+    const userId = Number(localStorage.getItem('userId') || '0');
+    if (!userId) { setProfileLoaded(true); return; }
+    void apiClient.getPersonalizedProfile(userId).then((result) => {
+      const profile = result.data?.profile;
+      if (profile) {
+        const outputMode = Number(profile.characterPreferences?.outputMode ?? 0);
+        const inputMode = Number(profile.scenarioPreferences?.inputMode ?? 0);
+        setCharacterOutput(outputMode === 1 ? 'voice' : 'text');
+        setUserInput(inputMode === 2 ? 'voice' : inputMode === 1 ? 'text' : 'choice');
+        const level = String(profile.preferredDifficulty || 'intermediate').toLowerCase();
+        setDifficulty(level === 'beginner' ? 'Beginner' : level === 'advanced' ? 'Advanced' : 'Intermediate');
+      }
+    }).finally(() => setProfileLoaded(true));
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('biztalk_settings', JSON.stringify({ language: 'KR', sttEnabled, ttsEnabled, subtitles, difficulty, characterOutput, userInput }));
-  }, [sttEnabled, ttsEnabled, subtitles, difficulty, characterOutput, userInput]);
+    if (!profileLoaded) return;
+    const userId = Number(localStorage.getItem('userId') || '0');
+    if (!userId) return;
+    setSaveState('saving');
+    const timer = window.setTimeout(() => {
+      void apiClient.savePersonalizedProfile({
+        userId,
+        preferredDifficulty: difficulty.toLowerCase(),
+        characterPreferences: { outputMode: characterOutput === 'voice' ? 1 : 0, voiceEnabled: ttsEnabled ? 1 : 0 },
+        scenarioPreferences: { inputMode: userInput === 'voice' ? 2 : userInput === 'text' ? 1 : 0, sttEnabled: sttEnabled ? 1 : 0, subtitles: subtitles ? 1 : 0 },
+      }).then((result) => setSaveState(result.success ? 'saved' : 'error'));
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [sttEnabled, ttsEnabled, subtitles, difficulty, characterOutput, userInput, profileLoaded]);
 
   const Toggle = ({ enabled, onChange }: { enabled: boolean; onChange: () => void }) => (
     <button
@@ -40,14 +72,17 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
   );
 
   return (
-    <div className="h-full flex flex-col bg-background">
+    <div className="h-full flex flex-col bg-slate-50">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white border-b border-gray-200">
+      <div className="app-page-header">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 -ml-2">
-            <ArrowLeft size={24} />
+          <button onClick={onBack} className="app-icon-button -ml-2">
+            <ArrowLeft size={22} />
           </button>
-          <h2>설정</h2>
+          <h2 className="app-page-title">설정</h2>
+          <span className={`ml-auto text-xs ${saveState === 'error' ? 'text-red-600' : 'text-gray-500'}`} role="status">
+            {saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? '계정에 저장됨' : saveState === 'error' ? '저장 실패 · 다시 변경해 주세요' : ''}
+          </span>
         </div>
       </div>
 
@@ -79,7 +114,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => setCharacterOutput('text')}
-                  className={`py-2 px-3 rounded-lg text-xs transition-all ${
+                  className={`min-h-12 px-3 rounded-xl text-base font-medium transition-all ${
                     characterOutput === 'text'
                       ? 'bg-primary text-white'
                       : 'bg-white text-gray-700 border-2 border-gray-200'
@@ -89,7 +124,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
                 </button>
                 <button
                   onClick={() => setCharacterOutput('voice')}
-                  className={`py-2 px-3 rounded-lg text-xs transition-all ${
+                  className={`min-h-12 px-3 rounded-xl text-base font-medium transition-all ${
                     characterOutput === 'voice'
                       ? 'bg-primary text-white'
                       : 'bg-white text-gray-700 border-2 border-gray-200'
@@ -104,7 +139,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
               <div className="grid grid-cols-3 gap-2">
                 <button
                   onClick={() => setUserInput('choice')}
-                  className={`py-2 px-2 rounded-lg text-xs transition-all ${
+                  className={`min-h-12 px-2 rounded-xl text-base font-medium transition-all ${
                     userInput === 'choice'
                       ? 'bg-primary text-white'
                       : 'bg-white text-gray-700 border-2 border-gray-200'
@@ -114,7 +149,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
                 </button>
                 <button
                   onClick={() => setUserInput('text')}
-                  className={`py-2 px-2 rounded-lg text-xs transition-all ${
+                  className={`min-h-12 px-2 rounded-xl text-base font-medium transition-all ${
                     userInput === 'text'
                       ? 'bg-primary text-white'
                       : 'bg-white text-gray-700 border-2 border-gray-200'
@@ -124,7 +159,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
                 </button>
                 <button
                   onClick={() => setUserInput('voice')}
-                  className={`py-2 px-2 rounded-lg text-xs transition-all ${
+                  className={`min-h-12 px-2 rounded-xl text-base font-medium transition-all ${
                     userInput === 'voice'
                       ? 'bg-primary text-white'
                       : 'bg-white text-gray-700 border-2 border-gray-200'
@@ -184,7 +219,7 @@ export function SettingsScreen({ onBack, onLogout, onEditProfile, onChangePasswo
                   <button
                     key={level}
                     onClick={() => setDifficulty(level)}
-                    className={`py-2 px-3 rounded-lg text-xs transition-all ${
+                    className={`min-h-12 px-3 rounded-xl text-base font-medium transition-all ${
                       difficulty === level
                         ? 'bg-primary text-white'
                         : 'bg-white text-gray-700 border-2 border-gray-200'

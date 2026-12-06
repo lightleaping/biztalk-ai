@@ -111,9 +111,9 @@ const VoiceInput: React.FC<VoiceInputProps> = ({
       const state = await speechController.toggle(
         (text) => {
           applyText(text);
-          setIsListening(false);
         },
-        sttLang
+        sttLang,
+        () => setIsListening(false)
       );
       setIsListening(state === 'listening');
     } catch (error) {

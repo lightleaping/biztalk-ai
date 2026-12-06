@@ -70,6 +70,24 @@ class EnhancedAiController(
             ))
         }
     }
+
+    @PostMapping("/review-chat")
+    fun reviewChat(@RequestBody request: Map<String, Any>): ResponseEntity<Map<String, Any>> {
+        return try {
+            @Suppress("UNCHECKED_CAST")
+            val history = request["history"] as? List<Map<String, Any>> ?: emptyList()
+            val result = enhancedOpenAIService.generateReviewChat(
+                original = request["original"] as? String ?: "",
+                correction = request["correction"] as? String ?: "",
+                practiceType = request["practiceType"] as? String ?: "grammar",
+                userResponse = request["userResponse"] as? String ?: "",
+                history = history
+            )
+            ResponseEntity.ok(mapOf("success" to true, "data" to result))
+        } catch (e: Exception) {
+            ResponseEntity.internalServerError().body(mapOf("success" to false, "error" to (e.message ?: "AI 복습 대화를 생성하지 못했습니다.")))
+        }
+    }
     
     /**
      * 텍스트를 음성으로 변환

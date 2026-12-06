@@ -1,5 +1,6 @@
 const pages = await fetch('http://127.0.0.1:9223/json/list').then((response) => response.json());
-const page = pages.find((item) => item.type === 'page' && item.url.startsWith('http://127.0.0.1:3000'));
+const webUrl = process.env.BIZTALK_WEB_URL || 'http://127.0.0.1:3000';
+const page = pages.find((item) => item.type === 'page' && item.url.startsWith(webUrl));
 if (!page) throw new Error('BizTalk 브라우저 탭을 찾지 못했습니다.');
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {

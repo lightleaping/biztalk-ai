@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '../components/ui/button';
 import { Progress } from '../components/ui/progress';
-import { ArrowLeft, Volume2, VolumeX, Lightbulb, Settings2, SkipForward, Play, Pause, ChevronDown, Mic, Type, MessageSquare, Send, X } from 'lucide-react';
+import { ArrowLeft, Volume2, VolumeX, Lightbulb, Settings2, SkipForward, ChevronDown, Mic, Type, MessageSquare, Send, X } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { apiClient } from '../lib/api';
 import type { PersonalizedScenario, CharacterInteractionRequest, AdvancedFeedbackRequest } from '../lib/api';
@@ -17,6 +17,7 @@ interface ConversationScreenProps {
     likability: number;
     score: number;
     foundHiddenChoice: boolean;
+    learningReview?: LearningReviewItem[];
     session?: { id?: number; sessionId?: string; title?: string; totalScore?: number; averageScore?: number; playTime?: number; interactions?: number; characterStates?: Record<string, any> };
   }) => void;
   mode?: 'instant' | 'fixed' | 'game';
@@ -24,6 +25,18 @@ interface ConversationScreenProps {
   totalStages?: number;
   scenario?: PersonalizedScenario | null;
   sessionId?: string | null;
+}
+
+export interface LearningReviewItem {
+  stageNumber: number;
+  stageTitle: string;
+  selectedText: string;
+  quality: 'best' | 'acceptable' | 'poor';
+  score: number;
+  rationaleKo: string;
+  betterExpression?: string;
+  errorType?: string;
+  criterionResults?: Record<string, string>;
 }
 
 interface DialogueLine {
@@ -61,20 +74,20 @@ export function ConversationScreen({
   const [likability, setLikability] = useState(75);
   const [showChoices, setShowChoices] = useState(false);
   const [userChoice, setUserChoice] = useState<string | null>(null);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(false);
+  const isAutoPlaying = false;
   const [hasHiddenChoice, setHasHiddenChoice] = useState(true);
-  const [isMuted, setIsMuted] = useState(!(storedSettings.ttsEnabled ?? true));
+  const [isMuted, setIsMuted] = useState((storedSettings.characterOutput || 'text') !== 'voice' || !(storedSettings.ttsEnabled ?? true));
   const [displayedText, setDisplayedText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [inputMode, setInputMode] = useState<'choice' | 'text' | 'voice'>(storedSettings.userInput || 'choice');
   const [textInput, setTextInput] = useState('');
-  const [showSubtitles, setShowSubtitles] = useState(storedSettings.subtitles ?? true);
+  const showSubtitles = true;
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [characterOutput, setCharacterOutput] = useState<'text' | 'voice'>(storedSettings.characterOutput || 'text');
   const [userInputMethod, setUserInputMethod] = useState<'choice' | 'text' | 'voice'>(storedSettings.userInput || 'choice');
-  const sttEnabled = storedSettings.sttEnabled ?? true;
-  const ttsEnabled = storedSettings.ttsEnabled ?? true;
+  const [sttEnabled, setSttEnabled] = useState(storedSettings.sttEnabled ?? true);
+  const [ttsEnabled, setTtsEnabled] = useState(storedSettings.ttsEnabled ?? true);
   const [showSceneIntro, setShowSceneIntro] = useState(true);
   const [hasUsedKeyPhrase, setHasUsedKeyPhrase] = useState(false);
   const [achievedConditions, setAchievedConditions] = useState<string[]>([]);
@@ -82,11 +95,27 @@ export function ConversationScreen({
   const [currentScore, setCurrentScore] = useState(0);
   const [foundHiddenChoice, setFoundHiddenChoice] = useState(false);
   const [responseError, setResponseError] = useState('');
+  const [learningReview, setLearningReview] = useState<LearningReviewItem[]>([]);
+  const learningReviewRef = useRef<LearningReviewItem[]>([]);
+  const settingsCustomized = characterOutput !== 'text' || userInputMethod !== 'choice';
+
+  const updateCharacterOutput = (next: 'text' | 'voice') => {
+    setCharacterOutput(next);
+    setIsMuted(next !== 'voice');
+    setTtsEnabled(next === 'voice');
+    if (next !== 'voice') void stopSpeaking();
+  };
+
+  const updateUserInputMethod = (next: 'choice' | 'text' | 'voice') => {
+    setUserInputMethod(next);
+    setInputMode(next);
+    if (next === 'voice') setSttEnabled(true);
+  };
 
   const finishConversation = (session?: { id?: number; sessionId?: string; title?: string; totalScore?: number; averageScore?: number; playTime?: number; interactions?: number; characterStates?: Record<string, any> }) =>
-    onComplete({ likability, score: session?.averageScore ?? session?.totalScore ?? currentScore, foundHiddenChoice, session });
+    onComplete({ likability, score: session?.averageScore ?? session?.totalScore ?? currentScore, foundHiddenChoice, learningReview: learningReviewRef.current, session });
 
-  type ChoiceOption = { id: string | number; text: string; isHidden: boolean; unlockCondition?: string; conditionDescription?: string };
+  type ChoiceOption = { id: string | number; text: string; isHidden: boolean; unlockCondition?: string; conditionDescription?: string; quality?: 'best' | 'acceptable' | 'poor'; score?: number; rationaleKo?: string; betterExpression?: string; errorType?: string; criterionResults?: Record<string, string> };
   const currentStageData = apiScenario?.stages?.[currentStageNumber];
   const choices: ChoiceOption[] = (currentStageData?.choices || []).map((choice: any, index: number) =>
     typeof choice === 'string'
@@ -97,6 +126,12 @@ export function ConversationScreen({
           isHidden: Boolean(choice.isHidden),
           unlockCondition: choice.unlockCondition,
           conditionDescription: choice.conditionDescription,
+          quality: choice.quality,
+          score: Number(choice.score || 0),
+          rationaleKo: choice.rationaleKo,
+          betterExpression: choice.betterExpression,
+          errorType: choice.errorType,
+          criterionResults: choice.criterionResults,
         }
   ).filter(choice => choice.text.trim().length > 0);
 
@@ -129,6 +164,15 @@ export function ConversationScreen({
     : { id: 0, type: 'narration', text: '시나리오 데이터를 불러오지 못했습니다.' };
   const isCharacterSpeaking = currentDialogue.type === 'character';
   const backgroundImage = scenarioBackground(apiScenario?.title, apiScenario?.description, currentStageData?.message);
+  const userPhoto = localStorage.getItem('biztalk_profile_photo') || '/assets/profile-avatars/avatar-01.jpg';
+  const rawEmotion = String((currentStageData as any)?.emotion || (currentCharacter as any)?.defaultEmotion || '').toLowerCase();
+  const expression = /happy|warm|smile|pleased|기쁨|미소|친근/.test(rawEmotion) || likability >= 80
+    ? { label: '따뜻한 표정', className: 'brightness-110 saturate-110' }
+    : /concern|sad|disappoint|worry|걱정|실망/.test(rawEmotion) || likability < 40
+      ? { label: '걱정스러운 표정', className: 'brightness-90 saturate-75' }
+      : /angry|strict|serious|firm|화남|엄격|진지/.test(rawEmotion)
+        ? { label: '진지한 표정', className: 'contrast-110 saturate-90' }
+        : { label: '차분한 표정', className: '' };
 
   // Typing animation effect
   useEffect(() => {
@@ -171,8 +215,8 @@ export function ConversationScreen({
 
   useEffect(() => {
     const current = (() => { try { return JSON.parse(localStorage.getItem('biztalk_settings') || '{}'); } catch { return {}; } })();
-    localStorage.setItem('biztalk_settings', JSON.stringify({ ...current, characterOutput, userInput: userInputMethod, subtitles: showSubtitles }));
-  }, [characterOutput, userInputMethod, showSubtitles]);
+    localStorage.setItem('biztalk_settings', JSON.stringify({ ...current, characterOutput, userInput: userInputMethod, subtitles: true, autoPlay: false, ttsEnabled, sttEnabled }));
+  }, [characterOutput, userInputMethod, ttsEnabled, sttEnabled]);
 
   // 대사를 모두 읽으면 별도의 '다음' 조작 없이 응답 수단을 연다.
   // 화면 높이가 작은 환경에서 하단 버튼이 가려져 진행이 막히는 문제도 함께 방지한다.
@@ -252,7 +296,9 @@ export function ConversationScreen({
   // API 통합: 사용자 응답 처리 및 AI 피드백 요청
   const handleApiUserResponse = async (userResponse: string, method: 'choice' | 'text' | 'voice' = 'choice') => {
     if (!apiScenario || !activeSessionId || !currentCharacter) {
-      console.warn('⚠️ 시나리오, 세션 ID, 또는 캐릭터 정보가 없습니다.');
+      setUserChoice(null);
+      setShowChoices(true);
+      setResponseError('시나리오 연결 정보를 확인하지 못했습니다. 시나리오를 다시 시작해 주세요.');
       return;
     }
 
@@ -300,7 +346,7 @@ export function ConversationScreen({
           const nextStage = apiScenario.stages[nextStageNumber];
           const nextCharacter = apiScenario.characters?.find(character => character.id === nextStage.characterId);
           setCurrentStageNumber(nextStageNumber);
-          setCurrentCharacter(nextCharacter);
+          setCurrentCharacter(nextCharacter || currentCharacter);
           setDisplayedText(nextStage.message);
           setUserChoice(null);
           setShowChoices(false);
@@ -328,6 +374,23 @@ export function ConversationScreen({
   const handleApiChoiceSelect = async (choice: typeof choices[0]) => {
     if (isLoadingResponse) return;
     if (choice.isHidden) setFoundHiddenChoice(true);
+    if (choice.quality && choice.rationaleKo) {
+      setLearningReview(previous => {
+        const next = [...previous.filter(item => item.stageNumber !== currentStageNumber + 1), {
+          stageNumber: currentStageNumber + 1,
+          stageTitle: String((currentStageData as any)?.title || `${currentStageNumber + 1}단계`),
+          selectedText: choice.text,
+          quality: choice.quality,
+          score: Number(choice.score || 0),
+          rationaleKo: choice.rationaleKo,
+          betterExpression: choice.betterExpression,
+          errorType: choice.errorType,
+          criterionResults: choice.criterionResults,
+        }];
+        learningReviewRef.current = next;
+        return next;
+      });
+    }
     setUserChoice(choice.text);
     setShowChoices(false);
     
@@ -448,40 +511,17 @@ export function ConversationScreen({
         {/* Control Buttons */}
         <button 
           onClick={() => {
-            const nextMuted = !isMuted;
-            setIsMuted(nextMuted);
-            if (nextMuted) void stopSpeaking();
+            updateCharacterOutput(characterOutput === 'voice' && !isMuted ? 'text' : 'voice');
           }}
           className={`p-2 backdrop-blur-md rounded-lg hover:bg-black/80 transition-colors border border-white/10 ${
-            isMuted ? 'bg-black/70' : 'bg-accent/80'
+            characterOutput === 'voice' && !isMuted ? 'bg-accent/80' : 'bg-black/70'
           }`}
-          title={isMuted ? "음소거" : "음성 ON"}
+          title={characterOutput === 'voice' && !isMuted ? "캐릭터 음성 끄기" : "캐릭터 음성 켜기"}
+          aria-label={characterOutput === 'voice' && !isMuted ? "캐릭터 음성 끄기" : "캐릭터 음성 켜기"}
         >
-          {isMuted ? <VolumeX size={14} className="text-white" /> : <Volume2 size={14} className="text-white" />}
+          {characterOutput === 'voice' && !isMuted ? <Volume2 size={14} className="text-white" /> : <VolumeX size={14} className="text-white" />}
         </button>
         
-        <button 
-          onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-          className={`p-2 backdrop-blur-md rounded-lg hover:bg-black/80 transition-colors border border-white/10 ${
-            isAutoPlaying ? 'bg-accent/80' : 'bg-black/70'
-          }`}
-          title={isAutoPlaying ? "자동 재생 중" : "자동 재생"}
-        >
-          {isAutoPlaying ? <Pause size={14} className="text-white" /> : <Play size={14} className="text-white" />}
-        </button>
-
-        <button 
-          onClick={() => setShowSubtitles(!showSubtitles)}
-          className={`p-2 backdrop-blur-md rounded-lg transition-colors border ${
-            showSubtitles 
-              ? 'bg-accent border-accent/50 hover:bg-accent/90' 
-              : 'bg-black/70 border-white/10 hover:bg-black/80'
-          }`}
-          title={showSubtitles ? "자막 ON" : "자막 OFF"}
-        >
-          <MessageSquare size={14} className="text-white" />
-        </button>
-
         <button 
           onClick={() => setShowHint(!showHint)}
           className={`p-2 backdrop-blur-md rounded-lg transition-colors border ${
@@ -490,44 +530,36 @@ export function ConversationScreen({
               : 'bg-black/70 border-white/10 hover:bg-black/80'
           }`}
           title="힌트"
+          aria-label="힌트 열기"
         >
           <Lightbulb size={14} className="text-white" />
         </button>
 
         <button 
           onClick={() => setShowSettingsDialog(!showSettingsDialog)}
-          className={`p-2 backdrop-blur-md rounded-lg transition-colors border ${
+          className={`relative p-2 backdrop-blur-md rounded-lg transition-colors border ${
             showSettingsDialog 
               ? 'bg-primary border-primary/50 hover:bg-primary/90' 
-              : 'bg-black/70 border-white/10 hover:bg-black/80'
+              : settingsCustomized
+                ? 'bg-blue-600/90 border-blue-300/60 hover:bg-blue-600'
+                : 'bg-black/70 border-white/10 hover:bg-black/80'
           }`}
-          title="설정"
+          title={settingsCustomized ? '대화 설정 적용 중' : '대화 설정'}
+          aria-label={settingsCustomized ? '대화 설정 열기, 변경된 설정 적용 중' : '대화 설정 열기'}
         >
           <Settings2 size={14} className="text-white" />
+          {settingsCustomized && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-black bg-amber-300" />}
         </button>
 
         <button 
           onClick={onBack}
           className="p-2 bg-black/70 backdrop-blur-md rounded-lg hover:bg-black/80 transition-colors border border-white/10"
           title="뒤로가기"
+          aria-label="시나리오 나가기"
         >
           <ArrowLeft size={14} className="text-white" />
         </button>
       </div>
-
-      {/* Character Display */}
-      {isCharacterSpeaking && !showChoices && (
-        <div className="absolute right-0 bottom-0 h-4/5 w-2/5 z-15 pointer-events-none">
-          <div className="relative w-full h-full animate-in fade-in slide-in-from-right-4 duration-500">
-            {/* Character Illustration */}
-            <ImageWithFallback
-              src={characterPortrait(currentCharacter?.name, currentCharacter?.avatarUrl)}
-              alt={currentCharacter?.name || '시나리오 캐릭터'}
-              className="absolute bottom-0 right-0 h-full w-full object-contain object-bottom drop-shadow-2xl"
-            />
-          </div>
-        </div>
-      )}
 
       {/* User's Previous Choice Display */}
       {userChoice && (
@@ -540,26 +572,30 @@ export function ConversationScreen({
 
       {/* Choice/Input Area - Bottom */}
       {showChoices && !userChoice && (
-        <div className="absolute bottom-0 left-0 right-0 z-30 pb-3 px-4">
-          <div className="bg-black/95 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl p-3 max-h-[40vh] overflow-y-auto">
-            <div className="mb-3 rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-              <p className="mb-1 text-xs font-medium text-purple-300">{currentDialogue.character}</p>
-              <p className="text-sm leading-relaxed text-white">{currentDialogue.text}</p>
+        <div className="absolute bottom-0 left-0 right-0 z-30 px-3 pb-3 landscape:bottom-3 landscape:left-3 landscape:right-3 landscape:px-0 landscape:pb-0">
+          <div className="flex max-h-[72vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-black/95 p-2.5 shadow-2xl backdrop-blur-xl landscape:max-h-[86vh]">
+            <div className="mb-2 flex max-h-[30vh] shrink-0 items-start gap-2.5 overflow-y-auto rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+              <ImageWithFallback src={characterPortrait(currentCharacter?.name, currentCharacter?.avatarUrl, currentCharacter?.id)} alt={`${currentDialogue.character} 프로필 사진`} className={`h-11 w-11 shrink-0 rounded-full border-2 border-purple-300/70 object-cover ${expression.className}`} />
+              <div className="min-w-0 flex-1"><p className="mb-1 text-xs font-medium text-purple-300">{currentDialogue.character} · {currentCharacter?.role || '대화 상대'}</p>
+              <p className="break-words text-sm leading-relaxed text-white">{currentDialogue.text}</p></div>
             </div>
             {/* Choice Mode - Show choice buttons */}
             {inputMode === 'choice' && (
-              <div className="space-y-2">
-                {(availableChoices.length > 0 ? availableChoices : choices).map((choice, index) => {
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {choices.map((choice, index) => {
                   const isAction = choice.text.startsWith('(') && choice.text.includes(')');
                   const isHiddenChoice = choice.isHidden;
+                  const unlocked = isChoiceUnlocked(choice);
                   
                   return (
                     <button
                       key={choice.id}
-                      onClick={() => handleApiChoiceSelect(choice)}
-                      disabled={isLoadingResponse}
-                      className={`w-full text-left p-3 rounded-lg backdrop-blur-md hover:scale-[1.01] transition-all group animate-in fade-in slide-in-from-bottom-2 ${
-                        isLoadingResponse ? 'opacity-50 cursor-not-allowed' : ''
+                      aria-label={`선택지 ${index + 1}: ${choice.text}`}
+                      data-testid="scenario-choice"
+                      onClick={() => unlocked && handleApiChoiceSelect(choice)}
+                      disabled={isLoadingResponse || !unlocked}
+                      className={`w-full text-left px-3 py-2 rounded-lg backdrop-blur-md transition-all group animate-in fade-in slide-in-from-bottom-2 ${
+                        isLoadingResponse || !unlocked ? 'opacity-60 cursor-not-allowed' : 'hover:scale-[1.01]'
                       } ${
                         isHiddenChoice
                           ? 'bg-gradient-to-r from-purple-900/80 to-pink-900/80 border border-purple-400/40 hover:border-purple-300/60'
@@ -574,11 +610,12 @@ export function ConversationScreen({
                             <span className="text-[8px] text-purple-300 text-center leading-tight max-w-[50px]">{choice.conditionDescription}</span>
                           </div>
                         )}
-                        <p className={`text-sm leading-snug flex-1 ${
+                        <p className={`min-w-0 flex-1 break-words text-[14px] leading-6 ${
                           isAction ? 'text-yellow-300 italic' : 'text-white'
                         }`}>
                           {choice.text}
                         </p>
+                        {!unlocked && <span className="shrink-0 text-xs text-purple-200">잠김</span>}
                       </div>
                     </button>
                   );
@@ -658,7 +695,7 @@ export function ConversationScreen({
           {/* Dialogue Text Box */}
           {isCharacterSpeaking && (
             <div className="mx-6 mb-4">
-              <div className="bg-black/85 backdrop-blur-xl rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
+              <div className="max-h-[48vh] overflow-y-auto rounded-2xl border border-white/10 bg-black/85 shadow-2xl backdrop-blur-xl">
                 {/* Name Plate */}
                 <div className="px-6 pt-4 pb-2">
                   <div className="inline-block bg-gradient-to-r from-purple-600 to-pink-600 px-4 py-1.5 rounded-full">
@@ -668,7 +705,7 @@ export function ConversationScreen({
 
                 {/* Dialogue Text */}
                 <div className="px-6 pb-5 pt-2">
-                  <p className="text-white leading-relaxed min-h-[60px]">
+                  <p className="min-h-[60px] whitespace-pre-wrap break-words text-white leading-7">
                     {displayedText}
                   </p>
                 </div>
@@ -691,7 +728,7 @@ export function ConversationScreen({
                 <button
                   onClick={() => {
                     if (!isRecording) {
-                      setInputMode('choice');
+                      updateUserInputMethod('choice');
                     }
                   }}
                   disabled={isRecording}
@@ -705,7 +742,7 @@ export function ConversationScreen({
                 <button
                   onClick={() => {
                     if (!isRecording) {
-                      setInputMode('text');
+                      updateUserInputMethod('text');
                     }
                   }}
                   disabled={isRecording}
@@ -719,7 +756,7 @@ export function ConversationScreen({
                 <button
                   onClick={() => {
                     if (!isRecording) {
-                      setInputMode('voice');
+                      updateUserInputMethod('voice');
                     }
                   }}
                   disabled={isRecording || !sttEnabled}
@@ -746,7 +783,7 @@ export function ConversationScreen({
               </div>
 
               {/* Next Button (when not in input mode or not showing choices) */}
-              {(!showChoices || inputMode === 'choice') && (
+              {!showChoices && (
                 <Button
                   onClick={handleNext}
                   className="bg-white/10 hover:bg-white/20 text-white px-5 py-2 rounded-lg border border-white/20 flex items-center gap-2 h-auto ml-auto"
@@ -756,6 +793,15 @@ export function ConversationScreen({
                 </Button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {isLoadingResponse && (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 backdrop-blur-[2px]" role="status" aria-live="polite">
+          <div className="rounded-2xl border border-white/15 bg-black/85 px-5 py-4 text-center shadow-2xl">
+            <div className="mx-auto mb-2 h-6 w-6 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            <p className="text-sm font-medium text-white">답변을 반영하고 다음 장면을 준비하고 있어요</p>
           </div>
         </div>
       )}
@@ -778,13 +824,14 @@ export function ConversationScreen({
               <div>
                 <h4 className="text-white mb-2">💡 도움말</h4>
                 <p className="text-sm text-white/90 leading-relaxed">
-                  Consider the professional context and James's role as a Product Manager. 
-                  He values realistic assessments and clear communication.
+                  {currentCharacter?.name || '상대방'}의 역할({currentCharacter?.role || '업무 관계'})과 현재 업무 목적을 고려해, 결론과 근거를 정중하게 전달해 보세요.
                 </p>
+                {(availableChoices[0]?.text || choices[0]?.text) && <p className="mt-2 rounded-lg bg-white/15 p-2 text-xs leading-relaxed text-white">영어 예시: {availableChoices[0]?.text || choices[0]?.text}</p>}
               </div>
               <button 
                 onClick={() => setShowHint(false)}
                 className="text-white/80 hover:text-white flex-shrink-0"
+                aria-label="힌트 닫기"
               >
                 <X size={18} />
               </button>
@@ -824,7 +871,7 @@ export function ConversationScreen({
                 <label className="text-sm mb-2 block text-gray-900">캐릭터 응답 방식</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={() => setCharacterOutput('text')}
+                    onClick={() => updateCharacterOutput('text')}
                     className={`p-3 rounded-xl border-2 transition-all ${
                       characterOutput === 'text'
                         ? 'border-primary bg-blue-50'
@@ -836,7 +883,7 @@ export function ConversationScreen({
                     <p className="text-xs text-gray-500 mt-0.5">응답을 화면으로 읽어요</p>
                   </button>
                   <button
-                    onClick={() => setCharacterOutput('voice')}
+                    onClick={() => updateCharacterOutput('voice')}
                     className={`p-3 rounded-xl border-2 transition-all ${
                       characterOutput === 'voice'
                         ? 'border-primary bg-blue-50'
@@ -856,8 +903,7 @@ export function ConversationScreen({
                 <div className="grid grid-cols-3 gap-2">
                   <button
                     onClick={() => {
-                      setUserInputMethod('choice');
-                      setInputMode('choice');
+                      updateUserInputMethod('choice');
                     }}
                     className={`p-2.5 rounded-xl border-2 transition-all ${
                       userInputMethod === 'choice'
@@ -869,8 +915,7 @@ export function ConversationScreen({
                   </button>
                   <button
                     onClick={() => {
-                      setUserInputMethod('text');
-                      setInputMode('text');
+                      updateUserInputMethod('text');
                     }}
                     className={`p-2.5 rounded-xl border-2 transition-all ${
                       userInputMethod === 'text'
@@ -882,8 +927,7 @@ export function ConversationScreen({
                   </button>
                   <button
                     onClick={() => {
-                      setUserInputMethod('voice');
-                      setInputMode('voice');
+                      updateUserInputMethod('voice');
                     }}
                     className={`p-2.5 rounded-xl border-2 transition-all ${
                       userInputMethod === 'voice'
@@ -896,39 +940,6 @@ export function ConversationScreen({
                 </div>
               </div>
 
-              {/* Additional Settings */}
-              <div className="pt-3 border-t border-gray-200">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-sm text-gray-900">자막</span>
-                  <button
-                    onClick={() => setShowSubtitles(!showSubtitles)}
-                    className={`w-11 h-6 rounded-full transition-colors relative ${
-                      showSubtitles ? 'bg-primary' : 'bg-gray-300'
-                    }`}
-                  >
-                    <div
-                      className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-transform ${
-                        showSubtitles ? 'right-0.5' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-900">자동 재생</span>
-                  <button
-                    onClick={() => setIsAutoPlaying(!isAutoPlaying)}
-                    className={`w-11 h-6 rounded-full transition-colors relative ${
-                      isAutoPlaying ? 'bg-primary' : 'bg-gray-300'
-                    }`}
-                  >
-                    <div
-                      className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-transform ${
-                        isAutoPlaying ? 'right-0.5' : 'left-0.5'
-                      }`}
-                    />
-                  </button>
-                </div>
-              </div>
             </div>
 
             {/* Footer - Fixed */}
@@ -937,7 +948,7 @@ export function ConversationScreen({
                 onClick={() => setShowSettingsDialog(false)}
                 className="w-full h-10 rounded-xl bg-primary hover:bg-primary/90"
               >
-                Apply Settings
+                설정 적용
               </Button>
             </div>
           </div>

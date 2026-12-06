@@ -31,6 +31,29 @@ class ScenarioSessionService(
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "다른 사용자의 시나리오 세션에는 접근할 수 없습니다.")
         }
     }
+
+    fun updateCharacterAfterFollowUp(
+        sessionId: String,
+        userId: Long,
+        characterKey: String,
+        likability: Int,
+        relationshipStatus: String,
+        changeReason: String
+    ) {
+        requireOwnership(sessionId, userId)
+        val session = scenarioSessionRepository.findBySessionId(sessionId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "시나리오 세션을 찾을 수 없습니다.")
+        val state = mapOf(
+            "likability" to likability.coerceIn(0, 100),
+            "relationshipStatus" to relationshipStatus,
+            "feedback" to changeReason,
+            "updatedAt" to LocalDateTime.now().toString()
+        )
+        scenarioSessionRepository.save(session.copy(
+            characterStates = updateCharacterStates(session.characterStates, characterKey, state),
+            lastPlayedAt = LocalDateTime.now()
+        ))
+    }
     
     fun startScenarioSession(
         userId: Long,
@@ -548,6 +571,7 @@ class ScenarioSessionService(
         userResponse: String,
         aiFeedback: Map<String, Any>
     ) {
+        val sessionDifficulty = scenarioSessionRepository.findBySessionId(sessionId)?.difficulty ?: "intermediate"
         val correction = aiFeedback["correction"] as? Map<String, Any>
         if (correction != null && (correction["hasErrors"] as? Boolean) == true) {
             val errors = correction["errors"] as? List<Map<String, Any>> ?: emptyList()
@@ -568,7 +592,7 @@ class ScenarioSessionService(
                         else -> ReviewItemType.GRAMMAR_CORRECTION
                     },
                     keyPhrases = extractKeyPhrases(userResponse, mapOf("keyPhrases" to (aiFeedback["keyPhrases"] as? List<String> ?: emptyList()))),
-                    difficulty = "intermediate", // TODO: Get from session
+                    difficulty = sessionDifficulty,
                     score = 50 // Default score for review items
                 )
                 // ReviewQueueScreen은 review_item 자체가 아니라 review_queue를 조회한다.

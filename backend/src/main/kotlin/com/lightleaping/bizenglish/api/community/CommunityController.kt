@@ -4,6 +4,8 @@ import com.lightleaping.bizenglish.domain.community.CommunityPostRepository
 import com.lightleaping.bizenglish.domain.community.CommunityCommentRepository
 import com.lightleaping.bizenglish.domain.community.CommunityPostLike
 import com.lightleaping.bizenglish.domain.community.CommunityPostLikeRepository
+import com.lightleaping.bizenglish.domain.community.CommunityPostReport
+import com.lightleaping.bizenglish.domain.community.CommunityPostReportRepository
 import com.lightleaping.bizenglish.domain.session.SessionRepository
 import com.lightleaping.bizenglish.repository.ScenarioSessionRepository
 import com.lightleaping.bizenglish.domain.UserRepository
@@ -16,6 +18,7 @@ class CommunityController(
     private val communityPostRepository: CommunityPostRepository,
     private val communityCommentRepository: CommunityCommentRepository,
     private val communityPostLikeRepository: CommunityPostLikeRepository,
+    private val communityPostReportRepository: CommunityPostReportRepository,
     private val sessionRepository: SessionRepository,
     private val scenarioSessionRepository: ScenarioSessionRepository,
     private val userRepository: UserRepository
@@ -47,7 +50,7 @@ class CommunityController(
             ))
         } catch (e: Exception) {
             println("Get community posts error: ${e.message}")
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "게시물을 불러오지 못했습니다."))
         }
     }
 
@@ -89,8 +92,7 @@ class CommunityController(
             ResponseEntity.ok(savedPost)
         } catch (e: Exception) {
             println("Create post error: ${e.message}")
-            e.printStackTrace()
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "게시물을 등록하지 못했습니다."))
         }
     }
 
@@ -144,7 +146,7 @@ class CommunityController(
             }
         } catch (e: Exception) {
             println("Get post error: ${e.message}")
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "게시물을 불러오지 못했습니다."))
         }
     }
 
@@ -174,7 +176,7 @@ class CommunityController(
             ))
         } catch (e: Exception) {
             println("Like post error: ${e.message}")
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "좋아요를 반영하지 못했습니다."))
         }
     }
 
@@ -195,7 +197,7 @@ class CommunityController(
             })
         } catch (e: Exception) {
             println("Get post comments error: ${e.message}")
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "댓글을 불러오지 못했습니다."))
         }
     }
 
@@ -228,9 +230,20 @@ class CommunityController(
             ResponseEntity.ok(savedComment)
         } catch (e: Exception) {
             println("Create comment error: ${e.message}")
-            e.printStackTrace()
-            ResponseEntity.status(500).body(mapOf("error" to e.message))
+            ResponseEntity.status(500).body(mapOf("error" to "댓글을 등록하지 못했습니다."))
         }
+    }
+
+    @PostMapping("/posts/{postId}/report")
+    fun reportPost(@PathVariable postId: Long, @RequestBody request: ReportPostRequest): ResponseEntity<Any> {
+        if (!userRepository.existsById(request.userId)) return ResponseEntity.badRequest().body(mapOf("error" to "사용자 정보를 확인해 주세요."))
+        if (!communityPostRepository.existsById(postId)) return ResponseEntity.notFound().build()
+        val allowedReasons = setOf("spam", "abuse", "privacy", "misinformation", "other")
+        val reason = request.reason.lowercase().takeIf { it in allowedReasons } ?: "other"
+        val existing = communityPostReportRepository.findByPostIdAndUserId(postId, request.userId)
+        if (existing != null) return ResponseEntity.ok(mapOf("success" to true, "alreadyReported" to true))
+        communityPostReportRepository.save(CommunityPostReport(postId = postId, userId = request.userId, reason = reason))
+        return ResponseEntity.ok(mapOf("success" to true, "alreadyReported" to false))
     }
 
     @GetMapping("/categories")
@@ -312,3 +325,5 @@ data class CreateCommentRequest(
     val userId: Long,
     val content: String
 )
+
+data class ReportPostRequest(val userId: Long, val reason: String = "other")

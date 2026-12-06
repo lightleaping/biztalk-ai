@@ -9,7 +9,7 @@ export function LandscapeMobileFrame({ children }: LandscapeMobileFrameProps) {
   const isNative = Capacitor.isNativePlatform();
 
   return (
-    <div className={`flex items-center justify-center h-[100dvh] min-h-0 ${isNative ? 'bg-white' : 'bg-gray-900 p-0 sm:p-4'}`}>
+    <div className={`flex items-center justify-center min-h-0 ${isNative ? 'h-full bg-white' : 'h-[100dvh] bg-gray-900 p-0 sm:p-4'}`}>
       <div
         className={`biztalk-landscape-frame relative w-full bg-white overflow-hidden ${isNative ? 'h-full max-w-none' : 'max-w-[851px] sm:rounded-[40px] shadow-2xl'}`}
         style={isNative ? undefined : { height: 'min(393px, 100dvh)' }}
