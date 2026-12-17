@@ -1,15 +1,20 @@
 # BizTalk AI
 
-**업무 영어를 실제 상황 속에서 연습하고, 교정·복습·경험 공유까지 이어 가는 AI 학습 서비스**
+**업무 상황에서 영어로 대화하고, 방금 교정받은 표현으로 다시 연습하는 웹·Android 서비스입니다.**
 
-## 한눈에 보기
+개인 졸업작품으로 기획과 화면 설계부터 Kotlin·Spring Boot 백엔드, MySQL 데이터베이스, AI 연동, Android 앱 구현과 테스트까지 혼자 맡았습니다.
 
-| | |
-|---|---|
-| 사용자 | 회의·보고·협상처럼 실제 업무에서 영어로 말해야 하지만, 상황에 맞는 표현을 반복해서 연습하기 어려운 학습자 |
-| 문제 | 정답을 외우는 학습만으로는 상대의 반응을 고려해 말하고, 자신의 취약한 표현을 다음 연습에 반영하기 어렵습니다. |
-| 제품 | 업무 시나리오에서 AI와 대화하고 즉시 피드백을 받은 뒤, 교정 표현을 복습하고 완료한 연습 주제를 커뮤니티에 공유합니다. |
-| 역할 | 졸업작품의 문제 정의, UX, Frontend, Backend, AI 연동, Android 앱, 테스트까지 혼자 설계하고 구현했습니다. |
+## 교정한 표현이 복습 목록에 없었던 이유
+
+대화가 끝난 뒤 교정 결과는 저장됐지만 복습 화면에는 해당 표현이 나타나지 않았습니다. 저장된 데이터를 확인해 보니 복습 목록에 필요한 항목이 빠져 있었습니다.
+
+[교정 내용을 유형별로 저장](https://github.com/lightleaping/biztalk-ai/blob/63f00d25f6474f845c355839c304427f43381bf0/backend/src/main/kotlin/com/lightleaping/bizenglish/application/scenario/ScenarioSessionService.kt#L580)한 뒤 그 항목을 [사용자별 복습 목록에도 등록](https://github.com/lightleaping/biztalk-ai/blob/63f00d25f6474f845c355839c304427f43381bf0/backend/src/main/kotlin/com/lightleaping/bizenglish/application/scenario/ScenarioSessionService.kt#L600)하도록 수정했습니다. 이후 목록 조회부터 답변 제출과 결과 저장까지 다시 확인했습니다.
+
+## 다른 학습자에게 어디까지 공유하나요?
+
+다른 사람이 같은 주제로 연습하는 데 작성자의 답변과 점수는 필요하지 않습니다. [주제 공유 API](https://github.com/lightleaping/biztalk-ai/blob/63f00d25f6474f845c355839c304427f43381bf0/backend/src/main/kotlin/com/lightleaping/bizenglish/api/community/CommunityController.kt#L100)에서 시나리오 소유자와 완료 여부를 확인하고, 이미 공유한 주제라면 기존 게시물을 반환합니다.
+
+[두 계정으로 게시물·댓글·좋아요를 확인하는 스크립트](https://github.com/lightleaping/biztalk-ai/blob/63f00d25f6474f845c355839c304427f43381bf0/web/scripts/community-multiuser-e2e.mjs) · [제품 화면](#제품-화면) · [로컬 실행과 검증](#구조)
 
 ## 사용자 의견을 제품 변화로 연결했습니다
 
@@ -45,7 +50,7 @@
 |---|---|---|
 | ![업무 상황을 직접 입력하거나 말해 즉석 시나리오를 시작하는 화면](docs/images/scenario-start.png) | ![프로젝트 일정 지연 상황에서 선택지를 비교하며 대화하는 화면](docs/images/conversation.png) | ![완료한 연습 주제를 공유하고 다른 학습자의 주제로 연습하는 커뮤니티 화면](docs/images/community.png) |
 
-## 제품 판단을 코드로 구현했습니다
+## 주요 설계 결정
 
 | 판단 | 구현 |
 |---|---|
@@ -56,7 +61,7 @@
 | 커뮤니티에는 참여와 안전 장치가 함께 필요하다 | 카테고리 분류·인기/최신 정렬·댓글·좋아요·신고와 중복 신고 방지 구현 |
 | 모바일에서도 실제 서버와 안정적으로 연결돼야 한다 | Capacitor Android 앱과 HTTPS 서버 주소 설정·연결 확인 흐름 구현 |
 
-## 기술은 제품 흐름을 끝까지 연결하기 위해 선택했습니다
+## 기술 선택 이유
 
 | 기술 | 선택 이유 |
 |---|---|
